@@ -1,0 +1,258 @@
+# Dataset base v1 (2026-10-19, F2-E7): semilla T1 + 32 preguntas propuestas por Claude Code a partir del
+# corpus. Redactadas como las haría un lector (con paráfrasis), sin mirar resultados de búsqueda.
+# Reemplazar o ampliar con preguntas reales del usuario. Evidencia anclada por cita textual.
+- id: q01
+  question: "Según el sermón El Rapto, ¿cuáles son las tres cosas que suceden antes de que el Señor aparezca?"
+  type: multi_part
+  answer_points: ["una aclamación (voz de mando)", "una voz (resurrección)", "una trompeta (fiesta / Cena de las Bodas)"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Una aclamación, una voz, una trompeta", grade: 2}
+- id: q02
+  question: "¿Dónde y cuándo se predicó el mensaje El Rapto?"
+  type: single_fact
+  answer_points: ["4 de diciembre de 1965", "Hotel Ramada Inn, Yuma, Arizona"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "4 de diciembre de 1965, en el Hotel Ramada Inn", grade: 2}
+- id: q03
+  question: "¿Cómo se dividía la noche en los tiempos de la Biblia, según El Rapto?"
+  type: numeric_table
+  answer_points: ["en tres vigilias", "9 a 12", "12 a 3", "3 a 6"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Habían tres vigilias", grade: 2}
+- id: q04
+  question: "¿Qué representa la trompeta en el sermón El Rapto?"
+  type: single_fact
+  answer_points: ["llama a la fiesta de las trompetas", "la Cena del Cordero / de las Bodas en el cielo"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Una trompeta siempre llamó a Israel a la fiesta de las trompetas", grade: 2}
+- id: q05
+  question: "¿Qué cuenta la historia del águila criada con gallinas en El Rapto?"
+  type: multi_section
+  answer_points: ["un aguilucho nació entre gallinas", "la madre águila lo buscó y le gritó", "reconoció la voz y supo que era un águila"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Y él se dio cuenta en ese momento que él no era una gallina", grade: 2}
+- id: q06
+  question: "¿Dónde y en qué fechas se predicaron los mensajes de los Siete Sellos?"
+  type: single_fact
+  answer_points: ["17 al 24 de marzo de 1963", "Tabernáculo Branham, Jeffersonville, Indiana", "el Séptimo Sello el 25 de marzo en el Motel Sherwood"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "del 17 de marzo al 24 de marzo de 1963", grade: 2}
+- id: q07
+  question: "¿Por qué no hay un ser viviente que anuncie el Quinto Sello?"
+  type: single_fact
+  answer_points: ["el misterio de las edades de la iglesia ya terminó", "el anticristo ya dio su última cabalgada"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "el misterio de las edades de la iglesia ya ha terminado", grade: 2}
+- id: q08
+  question: "Según El Quinto Sello, ¿quiénes son las almas debajo del altar y por qué no son los mártires de la iglesia primitiva?"
+  type: multi_part
+  answer_points: ["son Israel", "la Iglesia/Novia ya fue arrebatada (Apocalipsis 4)"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Estos son Israel, que será salva como una nación", grade: 2}
+    - {doc_id: DOC-000003, quote: "ya subieron en el Rapto en el capítulo 4 de Apocalipsis", grade: 1}
+- id: q09
+  question: "¿Cuál fue la facturación de 2024 y el margen operativo?"
+  type: numeric_table
+  answer_points: ["1250 millones", "18 por ciento"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "La facturación consolidada alcanzó 1250 millones", grade: 2}
+- id: q10
+  question: "¿Qué perspectivas hay para el próximo ejercicio?"
+  type: multi_part
+  answer_points: ["expansión regional", "inversión tecnológica de 75 millones", "reducción de costes logísticos del 12 %"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "inversión tecnológica de 75 millones", grade: 2}
+- id: q11
+  question: "¿Quién fundó Rapture y por qué?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: el corpus no trata de la ciudad Rapture"]
+  evidence: []
+- id: q12
+  question: "¿Qué contaba el Hermano David sobre los patos y la crecida del río?"
+  type: single_fact
+  answer_points: ["los patos estaban cercados", "el agua subió y los liberó del corral para tener compañerismo"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "estaba criando unos patos", grade: 2}
+- id: q13
+  question: "¿Qué decía la gente de Branham cuando era un muchacho predicador?"
+  type: single_fact
+  answer_points: ["que era solo un muchacho", "que no terminó la primaria / no tenía educación"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "nunca terminó la primaria, no tiene educación", grade: 2}
+- id: q14
+  question: "¿Qué pasaje bíblico se lee sobre los burladores de los últimos días?"
+  type: single_fact
+  answer_points: ["Segunda de Pedro, capítulo 3, versículos 3 y 4"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Está en Segunda de Pedro, el tercer capítulo", grade: 2}
+- id: q15
+  question: "¿Qué escribió un crítico alemán sobre Branham?"
+  type: single_fact
+  answer_points: ["que era el mayor de los fanáticos", "que era un mago"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "William Branham los sobrepasa a todos", grade: 2}
+- id: q16
+  question: "Según el sermón, ¿qué hicieron los descendientes de Caín en Génesis 4?"
+  type: multi_part
+  answer_points: ["comenzaron la civilización: aldeas, ciudades, instrumentos de música, ciencia", "se alejaron de Dios aunque religiosos"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "la gente de Caín comenzó la civilización", grade: 2}
+- id: q17
+  question: "¿Qué coincidencias con el número trece se mencionan sobre aquel viaje?"
+  type: multi_part
+  answer_points: ["vino el día trece", "subió trece escalones", "dio la comunión a trece", "a una nación cuyo número es trece"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "subió trece escalones, dio la comunión a trece", grade: 2}
+- id: q18
+  question: "¿En qué edad de la iglesia dice que estamos viviendo?"
+  type: single_fact
+  answer_points: ["la Edad de Laodicea, la última"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "estamos viviendo en la Edad de Laodicea", grade: 2}
+- id: q19
+  question: "¿Qué observó en los tubos de ensayo durante la cría de ganado del Hermano Shakarian?"
+  type: single_fact
+  answer_points: ["en cada descarga hay alrededor de un millón de gérmenes y un millón de óvulos"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "hay aproximadamente un millón de gérmenes", grade: 2}
+- id: q20
+  question: "¿Qué pasa si a un naranjo se le injerta una rama de limonero?"
+  type: single_fact
+  answer_points: ["da limones", "no da el fruto original"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Injértele Ud. una rama de limón a un árbol de naranja, y dará limones", grade: 2}
+- id: q21
+  question: "¿Por qué los reformadores como Lutero o Wesley no llegaron más lejos?"
+  type: single_fact
+  answer_points: ["no vivieron lo suficiente / sus edades no duraron", "la gente denominó su mensaje"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Lutero no vivió lo suficiente, ni tampoco Wesley", grade: 2}
+- id: q22
+  question: "¿A quién viene la Palabra del Señor, según El Rapto?"
+  type: single_fact
+  answer_points: ["al profeta, no al teólogo"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "no al teólogo, al profeta", grade: 2}
+- id: q23
+  question: "¿Qué significa estar justificado?"
+  type: single_fact
+  answer_points: ["como si nunca lo hubiese hecho"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "como si Ud. nunca lo hubiese hecho", grade: 2}
+- id: q24
+  question: "¿Quiénes son los falsos Cristos de los últimos días?"
+  type: single_fact
+  answer_points: ["falsos ungidos", "ungidos por denominación pero no por la Palabra"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "ungidos por denominación pero no por la Palabra", grade: 2}
+- id: q25
+  question: "En la visión de la novia, ¿cómo iban las muchachitas?"
+  type: single_fact
+  answer_points: ["correctamente vestidas", "cabello largo", "marchando al paso del Evangelio"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "todas correctamente vestidas, su cabello colgando bien largo", grade: 2}
+- id: q26
+  question: "¿Qué le pasó a David por no consultar con el profeta?"
+  type: single_fact
+  answer_points: ["un hombre murió", "el asunto fue un fracaso"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "no consultó con el profeta de Dios y un hombre murió", grade: 2}
+- id: q27
+  question: "¿Cómo pasó Branham los días de estudio de los Sellos y con quién comía?"
+  type: multi_part
+  answer_points: ["solo en un cuartito sin ver a nadie", "comía con el Hermano y la Hermana Wood"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "me he quedado solo en un cuartito", grade: 2}
+- id: q28
+  question: "¿Oraría Branham por un católico o un musulmán que le pidiera oración?"
+  type: single_fact
+  answer_points: ["sí, tan sinceramente como por uno de los suyos", "porque es un ser humano"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "yo oraría por él tan sinceramente", grade: 2}
+- id: q29
+  question: "¿Qué relación hay entre el sueño de Nabucodonosor y la visión de Daniel?"
+  type: single_fact
+  answer_points: ["Daniel interpretó el sueño y cuadró con su visión"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Daniel le interpretó su sueño, y cuadró con la visión", grade: 2}
+- id: q30
+  question: "¿Cómo cabalgó primero el anticristo y qué salió a hacerle frente?"
+  type: multi_part
+  answer_points: ["en un ministerio de enseñanza", "el León de la tribu de Judá, la Palabra"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "El anticristo cabalgó primeramente en un ministerio de enseñanza", grade: 2}
+- id: q31
+  question: "¿Quiénes son los hermanos que también habían de ser muertos?"
+  type: single_fact
+  answer_points: ["los ciento cuarenta y cuatro mil"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "significando los ciento cuarenta y cuatro mil", grade: 2}
+- id: q32
+  question: "¿Quiénes son los dos profetas, según El Quinto Sello?"
+  type: single_fact
+  answer_points: ["Moisés y Elías"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "son Moisés y Elías", grade: 2}
+- id: q33
+  question: "¿Contra qué predicaba Elías?"
+  type: multi_part
+  answer_points: ["contra las mujeres que se cortaban el cabello", "contra las denominaciones", "las de caras pintadas"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "En contra de las mujeres que se cortaban el cabello, las denominaciones", grade: 2}
+- id: q34
+  question: "¿Qué sostiene el Dr. Smith sobre las almas y el altar del cielo?"
+  type: single_fact
+  answer_points: ["que las almas duermen", "que no hay altar de sacrificio en el cielo, solo el del incienso"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Las almas duermen y no hay altar de sacrificio en el Cielo", grade: 2}
+- id: q35
+  question: "¿Qué sufrió Jesús antes de llegar al Calvario?"
+  type: single_fact
+  answer_points: ["agonía que separó el agua de su sangre", "gotas de sangre caían de su cuerpo"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "gotas de Sangre estaban cayendo de Su cuerpo", grade: 2}
+- id: q36
+  question: "¿Qué dicen El Rapto y El Quinto Sello sobre la apertura de los Siete Sellos en este tiempo?"
+  type: cross_doc
+  answer_points: ["El Rapto: los Siete Sellos deben ser abiertos en la Edad de Laodicea", "El Quinto Sello: es la hora de la revelación de los Sellos"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "deberán ser abiertos en ese día", grade: 2}
+    - {doc_id: DOC-000003, quote: "Estoy tratando de quedarme únicamente con el Mensaje de estos Sellos", grade: 1}
+- id: q37
+  question: "¿Qué rapto ocurrió cuando Jesús murió, según El Rapto, y quiénes subieron con Él?"
+  type: multi_part
+  answer_points: ["los santos del Antiguo Testamento", "el paraíso se vació y entraron con Él"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "los santos del Antiguo Testamento vinieron a la tierra nuevamente", grade: 2}
+- id: q44
+  question: "quienes le dijeron : en eso estamos confiando hno branham ?"
+  type: single_fact
+  # Pregunta real del usuario (2026-10-19), redactada tal cual. Caso de literalismo: la línea no
+  # nombra a Branham; él relata la visión.
+  answer_points: ["millones (de personas) gritaron a una sola voz", "en la visión que relata en El Quinto Sello"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "millones gritaron a una sola voz", grade: 2}
+- id: q38
+  question: "¿En qué año nació William Branham?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE"]
+- id: q39
+  question: "¿Cuántas personas asistieron a la reunión de Yuma?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE"]
+- id: q40
+  question: "¿Cuál fue el beneficio neto de la empresa en 2024?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: solo hay facturación y margen operativo"]
+- id: q41
+  question: "¿Qué margen operativo se prevé para 2025?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE"]
+- id: q42
+  question: "¿Cuántos empleados tenía la empresa en 2020?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: solo 3400 en 2024"]
+- id: q43
+  question: "¿Cuál es la receta de la paella valenciana?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE"]

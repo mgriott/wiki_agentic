@@ -1,0 +1,68 @@
+# Semilla T1 (2026-10-19). Preguntas propuestas por Claude Code a partir del corpus actual;
+# reemplazar o ampliar con las preguntas reales que fallan. Evidencia anclada por cita textual.
+- id: q01
+  question: "Según el sermón El Rapto, ¿cuáles son las tres cosas que suceden antes de que el Señor aparezca?"
+  type: multi_part
+  answer_points: ["una aclamación (voz de mando)", "una voz (resurrección)", "una trompeta (fiesta / Cena de las Bodas)"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Una aclamación, una voz, una trompeta", grade: 2}
+- id: q02
+  question: "¿Dónde y cuándo se predicó el mensaje El Rapto?"
+  type: single_fact
+  answer_points: ["4 de diciembre de 1965", "Hotel Ramada Inn, Yuma, Arizona"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "4 de diciembre de 1965, en el Hotel Ramada Inn", grade: 2}
+- id: q03
+  question: "¿Cómo se dividía la noche en los tiempos de la Biblia, según El Rapto?"
+  type: numeric_table
+  answer_points: ["en tres vigilias", "9 a 12", "12 a 3", "3 a 6"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Habían tres vigilias", grade: 2}
+- id: q04
+  question: "¿Qué representa la trompeta en el sermón El Rapto?"
+  type: single_fact
+  answer_points: ["llama a la fiesta de las trompetas", "la Cena del Cordero / de las Bodas en el cielo"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Una trompeta siempre llamó a Israel a la fiesta de las trompetas", grade: 2}
+- id: q05
+  question: "¿Qué cuenta la historia del águila criada con gallinas en El Rapto?"
+  type: multi_section
+  answer_points: ["un aguilucho nació entre gallinas", "la madre águila lo buscó y le gritó", "reconoció la voz y supo que era un águila"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Y él se dio cuenta en ese momento que él no era una gallina", grade: 2}
+- id: q06
+  question: "¿Dónde y en qué fechas se predicaron los mensajes de los Siete Sellos?"
+  type: single_fact
+  answer_points: ["17 al 24 de marzo de 1963", "Tabernáculo Branham, Jeffersonville, Indiana", "el Séptimo Sello el 25 de marzo en el Motel Sherwood"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "del 17 de marzo al 24 de marzo de 1963", grade: 2}
+- id: q07
+  question: "¿Por qué no hay un ser viviente que anuncie el Quinto Sello?"
+  type: single_fact
+  answer_points: ["el misterio de las edades de la iglesia ya terminó", "el anticristo ya dio su última cabalgada"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "el misterio de las edades de la iglesia ya ha terminado", grade: 2}
+- id: q08
+  question: "Según El Quinto Sello, ¿quiénes son las almas debajo del altar y por qué no son los mártires de la iglesia primitiva?"
+  type: multi_part
+  answer_points: ["son Israel", "la Iglesia/Novia ya fue arrebatada (Apocalipsis 4)"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Estos son Israel, que será salva como una nación", grade: 2}
+    - {doc_id: DOC-000003, quote: "ya subieron en el Rapto en el capítulo 4 de Apocalipsis", grade: 1}
+- id: q09
+  question: "¿Cuál fue la facturación de 2024 y el margen operativo?"
+  type: numeric_table
+  answer_points: ["1250 millones", "18 por ciento"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "La facturación consolidada alcanzó 1250 millones", grade: 2}
+- id: q10
+  question: "¿Qué perspectivas hay para el próximo ejercicio?"
+  type: multi_part
+  answer_points: ["expansión regional", "inversión tecnológica de 75 millones", "reducción de costes logísticos del 12 %"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "inversión tecnológica de 75 millones", grade: 2}
+- id: q11
+  question: "¿Quién fundó Rapture y por qué?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: el corpus no trata de la ciudad Rapture"]
+  evidence: []

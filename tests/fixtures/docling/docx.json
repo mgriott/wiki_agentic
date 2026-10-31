@@ -1,0 +1,330 @@
+{
+ "source": "docling-serve 1.37.0 (conversión real de tests/fixtures/generators.py)",
+ "md": "## Informe anual\n\nInforme de gestión anual. La facturación consolidada alcanzó 1250 millones durante 2024, con un margen operativo del 18 por ciento y una plantilla de 3400 empleados.\n\n### Perspectivas\n\nPerspectivas para el próximo ejercicio: expansión regional, inversión tecnológica de 75 millones y reducción de costes logísticos estimada en 12 por ciento.\n\n| Región   |   Ventas |\n|----------|----------|\n| Norte    |     1250 |",
+ "json": {
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "a",
+  "origin": {
+   "mimetype": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+   "binary_hash": 17446705262144007584,
+   "filename": "a.docx",
+   "uri": null
+  },
+  "furniture": {
+   "self_ref": "#/furniture",
+   "parent": null,
+   "children": [],
+   "content_layer": "furniture",
+   "meta": null,
+   "name": "_root_",
+   "label": "unspecified"
+  },
+  "body": {
+   "self_ref": "#/body",
+   "parent": null,
+   "children": [
+    {
+     "$ref": "#/groups/0"
+    },
+    {
+     "$ref": "#/groups/1"
+    }
+   ],
+   "content_layer": "body",
+   "meta": null,
+   "name": "_root_",
+   "label": "unspecified"
+  },
+  "groups": [
+   {
+    "self_ref": "#/groups/0",
+    "parent": {
+     "$ref": "#/body"
+    },
+    "children": [
+     {
+      "$ref": "#/texts/0"
+     }
+    ],
+    "content_layer": "body",
+    "meta": null,
+    "name": "header-0",
+    "label": "section"
+   },
+   {
+    "self_ref": "#/groups/1",
+    "parent": {
+     "$ref": "#/body"
+    },
+    "children": [
+     {
+      "$ref": "#/texts/4"
+     }
+    ],
+    "content_layer": "furniture",
+    "meta": null,
+    "name": "page header",
+    "label": "section"
+   }
+  ],
+  "texts": [
+   {
+    "self_ref": "#/texts/0",
+    "parent": {
+     "$ref": "#/groups/0"
+    },
+    "children": [
+     {
+      "$ref": "#/texts/1"
+     },
+     {
+      "$ref": "#/texts/2"
+     }
+    ],
+    "content_layer": "body",
+    "meta": null,
+    "label": "section_header",
+    "prov": [],
+    "orig": "Informe anual",
+    "text": "Informe anual",
+    "formatting": null,
+    "hyperlink": null,
+    "level": 1
+   },
+   {
+    "self_ref": "#/texts/1",
+    "parent": {
+     "$ref": "#/texts/0"
+    },
+    "children": [],
+    "content_layer": "body",
+    "meta": null,
+    "label": "text",
+    "prov": [],
+    "orig": "Informe de gestión anual. La facturación consolidada alcanzó 1250 millones durante 2024, con un margen operativo del 18 por ciento y una plantilla de 3400 empleados.",
+    "text": "Informe de gestión anual. La facturación consolidada alcanzó 1250 millones durante 2024, con un margen operativo del 18 por ciento y una plantilla de 3400 empleados.",
+    "formatting": {
+     "bold": false,
+     "italic": false,
+     "underline": false,
+     "strikethrough": false,
+     "script": "baseline"
+    },
+    "hyperlink": null
+   },
+   {
+    "self_ref": "#/texts/2",
+    "parent": {
+     "$ref": "#/texts/0"
+    },
+    "children": [
+     {
+      "$ref": "#/texts/3"
+     },
+     {
+      "$ref": "#/tables/0"
+     }
+    ],
+    "content_layer": "body",
+    "meta": null,
+    "label": "section_header",
+    "prov": [],
+    "orig": "Perspectivas",
+    "text": "Perspectivas",
+    "formatting": null,
+    "hyperlink": null,
+    "level": 2
+   },
+   {
+    "self_ref": "#/texts/3",
+    "parent": {
+     "$ref": "#/texts/2"
+    },
+    "children": [],
+    "content_layer": "body",
+    "meta": null,
+    "label": "text",
+    "prov": [],
+    "orig": "Perspectivas para el próximo ejercicio: expansión regional, inversión tecnológica de 75 millones y reducción de costes logísticos estimada en 12 por ciento.",
+    "text": "Perspectivas para el próximo ejercicio: expansión regional, inversión tecnológica de 75 millones y reducción de costes logísticos estimada en 12 por ciento.",
+    "formatting": {
+     "bold": false,
+     "italic": false,
+     "underline": false,
+     "strikethrough": false,
+     "script": "baseline"
+    },
+    "hyperlink": null
+   },
+   {
+    "self_ref": "#/texts/4",
+    "parent": {
+     "$ref": "#/groups/1"
+    },
+    "children": [],
+    "content_layer": "furniture",
+    "meta": null,
+    "label": "text",
+    "prov": [],
+    "orig": "Encabezado confidencial",
+    "text": "Encabezado confidencial",
+    "formatting": {
+     "bold": false,
+     "italic": false,
+     "underline": false,
+     "strikethrough": false,
+     "script": "baseline"
+    },
+    "hyperlink": null
+   }
+  ],
+  "pictures": [],
+  "tables": [
+   {
+    "self_ref": "#/tables/0",
+    "parent": {
+     "$ref": "#/texts/2"
+    },
+    "children": [],
+    "content_layer": "body",
+    "meta": null,
+    "label": "table",
+    "prov": [],
+    "captions": [],
+    "references": [],
+    "footnotes": [],
+    "image": null,
+    "data": {
+     "table_cells": [
+      {
+       "bbox": null,
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 0,
+       "end_row_offset_idx": 1,
+       "start_col_offset_idx": 0,
+       "end_col_offset_idx": 1,
+       "text": "Región",
+       "column_header": true,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "bbox": null,
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 0,
+       "end_row_offset_idx": 1,
+       "start_col_offset_idx": 1,
+       "end_col_offset_idx": 2,
+       "text": "Ventas",
+       "column_header": true,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "bbox": null,
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 1,
+       "end_row_offset_idx": 2,
+       "start_col_offset_idx": 0,
+       "end_col_offset_idx": 1,
+       "text": "Norte",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      },
+      {
+       "bbox": null,
+       "row_span": 1,
+       "col_span": 1,
+       "start_row_offset_idx": 1,
+       "end_row_offset_idx": 2,
+       "start_col_offset_idx": 1,
+       "end_col_offset_idx": 2,
+       "text": "1250",
+       "column_header": false,
+       "row_header": false,
+       "row_section": false,
+       "fillable": false
+      }
+     ],
+     "num_rows": 2,
+     "num_cols": 2,
+     "orientation": "rot_0",
+     "grid": [
+      [
+       {
+        "bbox": null,
+        "row_span": 1,
+        "col_span": 1,
+        "start_row_offset_idx": 0,
+        "end_row_offset_idx": 1,
+        "start_col_offset_idx": 0,
+        "end_col_offset_idx": 1,
+        "text": "Región",
+        "column_header": true,
+        "row_header": false,
+        "row_section": false,
+        "fillable": false
+       },
+       {
+        "bbox": null,
+        "row_span": 1,
+        "col_span": 1,
+        "start_row_offset_idx": 0,
+        "end_row_offset_idx": 1,
+        "start_col_offset_idx": 1,
+        "end_col_offset_idx": 2,
+        "text": "Ventas",
+        "column_header": true,
+        "row_header": false,
+        "row_section": false,
+        "fillable": false
+       }
+      ],
+      [
+       {
+        "bbox": null,
+        "row_span": 1,
+        "col_span": 1,
+        "start_row_offset_idx": 1,
+        "end_row_offset_idx": 2,
+        "start_col_offset_idx": 0,
+        "end_col_offset_idx": 1,
+        "text": "Norte",
+        "column_header": false,
+        "row_header": false,
+        "row_section": false,
+        "fillable": false
+       },
+       {
+        "bbox": null,
+        "row_span": 1,
+        "col_span": 1,
+        "start_row_offset_idx": 1,
+        "end_row_offset_idx": 2,
+        "start_col_offset_idx": 1,
+        "end_col_offset_idx": 2,
+        "text": "1250",
+        "column_header": false,
+        "row_header": false,
+        "row_section": false,
+        "fillable": false
+       }
+      ]
+     ]
+    },
+    "annotations": []
+   }
+  ],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {}
+ }
+}

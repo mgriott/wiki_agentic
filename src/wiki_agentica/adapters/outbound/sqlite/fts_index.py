@@ -1,0 +1,467 @@
+"""Índice léxico SQLite FTS5 + BM25 (§17). DERIVADO y reconstruible (``reindex``).
+
+* Publicación atómica: ``BEGIN IMMEDIATE`` → borrar fragmentos previos del documento → insertar →
+  actualizar ``indexed_documents`` → ``COMMIT`` (ADR-012). El chat nunca ve versiones mezcladas.
+* Ranking ``bm25(chunks_fts, w_title, w_headings, w_content)``; ``score = -bm25`` (mayor = mejor).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Sequence
+from datetime import datetime
+
+from wiki_agentica.adapters.outbound.sqlite.connection import Database
+from wiki_agentica.application.ports.search import IndexedDocument, SearchQuery, SummaryHit
+from wiki_agentica.domain.models import Chunk, Locator, SearchHit, Section
+from wiki_agentica.domain.query import TermExpander, sanitize_fts_query
+from wiki_agentica.domain.states import Classification, LocatorKind, SourceFormat, Verification
+from wiki_agentica.domain.text import IMAGE_PLACEHOLDER
+
+MIGRATIONS: tuple[str, ...] = (
+    """
+    CREATE TABLE chunks (
+        chunk_id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        ordinal INTEGER NOT NULL,
+        section_id TEXT NOT NULL,
+        heading_path TEXT NOT NULL,
+        content TEXT NOT NULL,
+        char_start INTEGER,
+        char_end INTEGER,
+        locator TEXT,
+        source_sha256 TEXT NOT NULL,
+        strategy TEXT NOT NULL
+    );
+    CREATE INDEX ix_chunks_doc ON chunks(workspace_id, doc_id, ordinal);
+    CREATE INDEX ix_chunks_section ON chunks(workspace_id, doc_id, section_id, ordinal);
+    CREATE VIRTUAL TABLE chunks_fts USING fts5(
+        title, headings, content,
+        chunk_id UNINDEXED, doc_id UNINDEXED, workspace_id UNINDEXED,
+        tokenize = "unicode61 remove_diacritics 2"
+    );
+    CREATE TABLE indexed_documents (
+        doc_id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        source_format TEXT NOT NULL,
+        verification TEXT NOT NULL,
+        published_at TEXT NOT NULL,
+        chunk_count INTEGER NOT NULL
+    );
+    CREATE TABLE relations (
+        workspace_id TEXT NOT NULL,
+        src_doc TEXT NOT NULL,
+        dst_doc TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        evidence TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, src_doc, dst_doc, kind)
+    );
+    """,
+    # Filtros y trazabilidad (ADR-027): los documentos ya indexados toman los valores por defecto
+    # hasta el próximo `wiki reindex`, que los relee de los YAML.
+    """
+    ALTER TABLE indexed_documents ADD COLUMN classification TEXT NOT NULL DEFAULT 'internal';
+    ALTER TABLE indexed_documents ADD COLUMN original_name TEXT NOT NULL DEFAULT '';
+    """,
+    # Capa de resúmenes generados (ADR-030): se busca aparte y nunca se cita
+    """
+    CREATE TABLE summaries (
+        summary_id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        level TEXT NOT NULL,
+        group_id TEXT NOT NULL,
+        heading_path TEXT NOT NULL,
+        text TEXT NOT NULL,
+        cited TEXT NOT NULL,
+        ordinal INTEGER NOT NULL
+    );
+    CREATE INDEX ix_summaries_doc ON summaries(workspace_id, doc_id, ordinal);
+    CREATE VIRTUAL TABLE summaries_fts USING fts5(
+        title, headings, text,
+        summary_id UNINDEXED, doc_id UNINDEXED, workspace_id UNINDEXED,
+        tokenize = "unicode61 remove_diacritics 2"
+    );
+    """,
+)
+
+
+def locator_to_json(locator: Locator) -> str:
+    return json.dumps({"kind": locator.kind.value, **locator.to_dict()}, ensure_ascii=False)
+
+
+def locator_from_json(raw: str | None) -> Locator:
+    if not raw:
+        return Locator(LocatorKind.SECTION)
+    data = json.loads(raw)
+    return Locator(
+        LocatorKind(data.get("kind", "section")),
+        pages=tuple(data.get("pages", ())),
+        sheets=tuple(data.get("sheets", ())),
+        slides=tuple(data.get("slides", ())),
+    )
+
+
+class Fts5SearchIndex:
+    """Implementa ``SearchIndex``."""
+
+    def __init__(
+        self,
+        db: Database,
+        weights: tuple[float, float, float] = (2.0, 1.5, 1.0),
+        expand: TermExpander | None = None,
+    ) -> None:
+        self.db = db
+        self.weights = weights
+        self.expand = expand  # expansión de consulta por raíz (F2-E7); None = términos exactos
+
+    # -------------------------------------------------------------- escritura
+
+    def publish(self, document: IndexedDocument, chunks: Sequence[Chunk]) -> None:
+        ws, doc_id = document.workspace_id, document.doc_id
+        with self.db.transaction() as conn:
+            self._delete(conn, ws, doc_id)
+            for chunk in chunks:
+                if chunk.doc_id != doc_id:
+                    raise ValueError(f"{chunk.chunk_id} no pertenece a {doc_id}")
+                conn.execute(
+                    "INSERT INTO chunks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        chunk.chunk_id,
+                        ws,
+                        doc_id,
+                        chunk.version,
+                        chunk.ordinal,
+                        chunk.section_id,
+                        json.dumps(list(chunk.heading_path), ensure_ascii=False),
+                        chunk.content,
+                        chunk.char_start,
+                        chunk.char_end,
+                        locator_to_json(chunk.locator),
+                        chunk.source_sha256,
+                        chunk.strategy,
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO chunks_fts(title, headings, content, chunk_id, doc_id, "
+                    "workspace_id) VALUES (?,?,?,?,?,?)",
+                    (
+                        document.title,
+                        " > ".join(chunk.heading_path),
+                        chunk.content.replace(IMAGE_PLACEHOLDER, " "),
+                        chunk.chunk_id,
+                        doc_id,
+                        ws,
+                    ),
+                )
+            conn.execute(
+                "INSERT INTO indexed_documents(doc_id, workspace_id, title, version, "
+                "source_format, verification, published_at, chunk_count, classification, "
+                "original_name) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    doc_id,
+                    ws,
+                    document.title,
+                    document.version,
+                    document.source_format.value,
+                    document.verification.value,
+                    document.published_at.isoformat(),
+                    len(chunks),
+                    document.classification.value,
+                    document.original_name,
+                ),
+            )
+
+    def remove(self, workspace_id: str, doc_id: str) -> None:
+        with self.db.transaction() as conn:
+            self._delete(conn, workspace_id, doc_id)
+
+    @staticmethod
+    def _delete(conn: sqlite3.Connection, ws: str, doc_id: str) -> None:
+        conn.execute("DELETE FROM chunks_fts WHERE workspace_id=? AND doc_id=?", (ws, doc_id))
+        conn.execute("DELETE FROM chunks WHERE workspace_id=? AND doc_id=?", (ws, doc_id))
+        conn.execute(
+            "DELETE FROM indexed_documents WHERE workspace_id=? AND doc_id=?", (ws, doc_id)
+        )
+        _delete_summaries(conn, ws, doc_id)  # resúmenes de la versión anterior (ADR-030)
+
+    # -------------------------------------------------------------- resúmenes (ADR-030)
+
+    def publish_summaries(
+        self, workspace_id: str, doc_id: str, version: int, summaries: Sequence[SummaryHit]
+    ) -> None:
+        with self.db.transaction() as conn:
+            _delete_summaries(conn, workspace_id, doc_id)
+            for ordinal, item in enumerate(summaries):
+                summary_id = f"{doc_id}@v{version}#{item.group_id}"
+                conn.execute(
+                    "INSERT INTO summaries VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        summary_id,
+                        workspace_id,
+                        doc_id,
+                        version,
+                        item.level,
+                        item.group_id,
+                        json.dumps(list(item.heading_path), ensure_ascii=False),
+                        item.text,
+                        json.dumps(list(item.cited)),
+                        ordinal,
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO summaries_fts(title, headings, text, summary_id, doc_id, "
+                    "workspace_id) VALUES (?,?,?,?,?,?)",
+                    (
+                        item.title,
+                        " > ".join(item.heading_path),
+                        item.text,
+                        summary_id,
+                        doc_id,
+                        workspace_id,
+                    ),
+                )
+
+    def remove_summaries(self, workspace_id: str, doc_id: str) -> None:
+        with self.db.transaction() as conn:
+            _delete_summaries(conn, workspace_id, doc_id)
+
+    def search_summaries(self, query: SearchQuery) -> list[SummaryHit]:
+        expression = sanitize_fts_query(query.text, query.mode, self.expand)
+        if expression is None:
+            return []
+        hits = self._search_summaries(query, expression, self.weights)
+        if len(hits) > 1 and _flat(hits) and self.weights[:2] != (0.0, 0.0):  # ADR-029
+            return self._search_summaries(query, expression, (0.0, 0.0, self.weights[2]))
+        return hits
+
+    def _search_summaries(
+        self, query: SearchQuery, expression: str, weights: tuple[float, float, float]
+    ) -> list[SummaryHit]:
+        params: list[object] = [*weights, expression, query.workspace_id]
+        doc_filter = ""
+        if query.doc_ids:
+            doc_filter = f" AND f.doc_id IN ({','.join('?' * len(query.doc_ids))})"
+            params += list(query.doc_ids)
+        params.append(query.top_k)
+        sql = f"""
+            SELECT s.*, d.title, bm25(summaries_fts, ?, ?, ?, 0, 0, 0) AS rank
+            FROM summaries_fts f
+            JOIN summaries s ON s.summary_id = f.summary_id
+            JOIN indexed_documents d ON d.doc_id = s.doc_id AND d.workspace_id = s.workspace_id
+            WHERE summaries_fts MATCH ? AND f.workspace_id = ?{doc_filter}
+            ORDER BY rank, s.doc_id, s.ordinal
+            LIMIT ?
+        """
+        with self.db.read() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [_summary(r, score=round(-float(r["rank"]), 6)) for r in rows]
+
+    def document_summaries(self, workspace_id: str, doc_id: str) -> list[SummaryHit]:
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT s.*, d.title FROM summaries s JOIN indexed_documents d "
+                "ON d.doc_id = s.doc_id AND d.workspace_id = s.workspace_id "
+                "WHERE s.workspace_id=? AND s.doc_id=? ORDER BY s.ordinal",
+                (workspace_id, doc_id),
+            ).fetchall()
+        return [_summary(r, score=0.0) for r in rows]
+
+    # -------------------------------------------------------------- lectura
+
+    def search(self, query: SearchQuery) -> list[SearchHit]:
+        expression = sanitize_fts_query(query.text, query.mode, self.expand)
+        if expression is None:
+            return []
+        hits = self._search(query, expression, self.weights)
+        # Consulta "ciega" (temas-v1, ADR-029): si todos los candidatos empatan, los términos solo
+        # aparecían en el título/encabezados que comparten todos los fragmentos ("¿qué es el quinto
+        # sello?" en el documento El Quinto Sello). Se repite puntuando solo el contenido.
+        if len(hits) > 1 and _flat(hits) and self.weights[:2] != (0.0, 0.0):
+            return self._search(query, expression, (0.0, 0.0, self.weights[2]))
+        return hits
+
+    def _search(
+        self, query: SearchQuery, expression: str, weights: tuple[float, float, float]
+    ) -> list[SearchHit]:
+        w_title, w_headings, w_content = weights
+        params: list[object] = [w_title, w_headings, w_content, expression, query.workspace_id]
+        doc_filter = ""
+        for column, values in (
+            ("f.doc_id", list(query.doc_ids)),
+            ("d.source_format", [v.value for v in query.formats]),
+            ("d.classification", [v.value for v in query.classifications]),
+        ):
+            if values:
+                doc_filter += f" AND {column} IN ({','.join('?' * len(values))})"
+                params += values
+        # julianday() normaliza el desfase horario del ISO 8601 guardado
+        if query.published_after is not None:
+            doc_filter += " AND julianday(d.published_at) >= julianday(?)"
+            params.append(query.published_after.isoformat())
+        if query.published_before is not None:
+            doc_filter += " AND julianday(d.published_at) < julianday(?)"
+            params.append(query.published_before.isoformat())
+        params.append(query.top_k)
+        sql = f"""
+            SELECT f.chunk_id, f.doc_id, d.title, c.heading_path, c.locator, d.verification,
+                   c.section_id, d.original_name,
+                   bm25(chunks_fts, ?, ?, ?, 0, 0, 0) AS rank,
+                   snippet(chunks_fts, 2, '[', ']', ' … ', 24) AS snip
+            FROM chunks_fts f
+            JOIN chunks c ON c.chunk_id = f.chunk_id
+            JOIN indexed_documents d ON d.doc_id = f.doc_id
+            WHERE chunks_fts MATCH ? AND f.workspace_id = ?{doc_filter}
+            ORDER BY rank, f.chunk_id
+            LIMIT ?
+        """
+        with self.db.read() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [
+            SearchHit(
+                chunk_id=r["chunk_id"],
+                doc_id=r["doc_id"],
+                title=r["title"],
+                heading_path=tuple(json.loads(r["heading_path"])),
+                snippet=r["snip"],
+                score=round(-float(r["rank"]), 6),
+                locator=locator_from_json(r["locator"]),
+                verification=Verification(r["verification"]),
+                section_id=r["section_id"],
+                original_name=r["original_name"],
+            )
+            for r in rows
+        ]
+
+    def get_chunks(self, workspace_id: str, chunk_ids: Sequence[str]) -> list[Chunk]:
+        if not chunk_ids:
+            return []
+        marks = ",".join("?" * len(chunk_ids))
+        with self.db.read() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM chunks WHERE workspace_id=? AND chunk_id IN ({marks}) "
+                "ORDER BY doc_id, ordinal",
+                (workspace_id, *chunk_ids),
+            ).fetchall()
+        return [_chunk(r) for r in rows]
+
+    def get_section(self, workspace_id: str, doc_id: str, section_id: str) -> Section | None:
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT * FROM chunks WHERE workspace_id=? AND doc_id=? AND section_id=? "
+                "ORDER BY ordinal",
+                (workspace_id, doc_id, section_id),
+            ).fetchall()
+        if not rows:
+            return None
+        chunks = [_chunk(r) for r in rows]
+        return Section(
+            doc_id=doc_id,
+            version=chunks[0].version,
+            section_id=section_id,
+            heading_path=chunks[0].heading_path,
+            content="\n\n".join(c.content for c in chunks),
+            chunk_ids=tuple(c.chunk_id for c in chunks),
+            locator=_merge_locators([c.locator for c in chunks]),
+        )
+
+    def list_documents(self, workspace_id: str) -> list[IndexedDocument]:
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT * FROM indexed_documents WHERE workspace_id=? ORDER BY doc_id",
+                (workspace_id,),
+            ).fetchall()
+        return [
+            IndexedDocument(
+                doc_id=r["doc_id"],
+                workspace_id=r["workspace_id"],
+                title=r["title"],
+                version=r["version"],
+                source_format=SourceFormat(r["source_format"]),
+                verification=Verification(r["verification"]),
+                published_at=datetime.fromisoformat(r["published_at"]),
+                chunk_count=r["chunk_count"],
+                classification=Classification(r["classification"]),
+                original_name=r["original_name"],
+            )
+            for r in rows
+        ]
+
+    def count_documents(self, workspace_id: str) -> int:
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT count(*) FROM indexed_documents WHERE workspace_id=?", (workspace_id,)
+            ).fetchone()
+        return int(row[0])
+
+    def document_outline(self, workspace_id: str, doc_id: str) -> list[tuple[str, tuple[str, ...]]]:
+        """``(section_id, heading_path)`` de cada sección indexada, en orden."""
+        with self.db.read() as conn:
+            rows = conn.execute(
+                "SELECT section_id, heading_path FROM chunks WHERE workspace_id=? AND doc_id=? "
+                "GROUP BY section_id ORDER BY min(ordinal)",
+                (workspace_id, doc_id),
+            ).fetchall()
+        return [(r["section_id"], tuple(json.loads(r["heading_path"]))) for r in rows]
+
+
+def _delete_summaries(conn: sqlite3.Connection, ws: str, doc_id: str) -> None:
+    conn.execute("DELETE FROM summaries_fts WHERE workspace_id=? AND doc_id=?", (ws, doc_id))
+    conn.execute("DELETE FROM summaries WHERE workspace_id=? AND doc_id=?", (ws, doc_id))
+
+
+def _summary(row: sqlite3.Row, *, score: float) -> SummaryHit:
+    return SummaryHit(
+        doc_id=row["doc_id"],
+        title=row["title"],
+        level=row["level"],
+        group_id=row["group_id"],
+        heading_path=tuple(json.loads(row["heading_path"])),
+        text=row["text"],
+        cited=tuple(json.loads(row["cited"])),
+        score=score,
+    )
+
+
+def _flat(hits: Sequence[SearchHit | SummaryHit], tolerance: float = 1e-4) -> bool:
+    """Todos los puntajes iguales: BM25 no distingue ningún candidato de otro."""
+    scores = [h.score for h in hits]
+    return max(scores) - min(scores) <= tolerance
+
+
+def _chunk(row: sqlite3.Row) -> Chunk:
+    return Chunk(
+        doc_id=row["doc_id"],
+        version=row["version"],
+        ordinal=row["ordinal"],
+        section_id=row["section_id"],
+        heading_path=tuple(json.loads(row["heading_path"])),
+        content=row["content"],
+        char_start=row["char_start"],
+        char_end=row["char_end"],
+        locator=locator_from_json(row["locator"]),
+        source_sha256=row["source_sha256"],
+        strategy=row["strategy"],
+    )
+
+
+def _merge_locators(locators: Sequence[Locator]) -> Locator:
+    kinds = {loc.kind for loc in locators}
+    if kinds == {LocatorKind.PAGES}:
+        return Locator(
+            LocatorKind.PAGES, pages=tuple(sorted({p for loc in locators for p in loc.pages}))
+        )
+    if kinds == {LocatorKind.SLIDES}:
+        return Locator(
+            LocatorKind.SLIDES, slides=tuple(sorted({s for loc in locators for s in loc.slides}))
+        )
+    if kinds == {LocatorKind.SHEETS}:
+        sheets = tuple(dict.fromkeys(s for loc in locators for s in loc.sheets))
+        return Locator(LocatorKind.SHEETS, sheets=sheets)
+    return Locator(LocatorKind.SECTION)

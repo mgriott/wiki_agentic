@@ -1,0 +1,109 @@
+# CLAUDE.md — Wiki Agéntica
+
+Proyecto: wiki de conocimiento basada en Markdown con ingesta gobernada (Docling Serve)
+y chat agéntico con citas verificables. Brief completo: docs/BRIEF.md (leerlo antes de cada epic).
+
+## Stack
+Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChain (init_chat_model)
+· SQLite (registro, FTS5/BM25, checkpoints) · Docling Serve vía HTTP · pytest.
+
+## Comandos
+- uv sync --all-groups --extra llm-openai --extra rerank   (sin los --extra se desinstalan)
+- uv run pytest
+- uv run ruff check . && uv run ruff format --check .
+- uv run mypy src
+- uv run lint-imports
+- uv run wiki doctor | ingest [DIR -r] | jobs | review | search [--format --since] | ask [--debug --full] | reindex | validate-corpus
+  (`wiki eval` todavía no existe: F2-E5a)
+- uv run uvicorn wiki_agentica.main:app --reload
+
+## Reglas de arquitectura (hexagonal)
+- domain/ no importa nada externo.
+- application/ usa puertos (Protocols) y langgraph/langchain-core; nunca adaptadores concretos.
+- adapters/ implementan puertos. bootstrap/ cablea dependencias. import-linter lo verifica.
+- Los nodos de los grafos son funciones delgadas que llaman puertos/casos de uso.
+
+## Reglas del dominio
+- Originales intactos con SHA-256. Índices derivados y reconstruibles (reindex).
+- No publicar sin validación. Estructural ≠ fidelidad.
+- Registrar submitted_at / converted_at en el momento real de la conversión.
+- Cada fragmento conserva doc_id, versión, sección, char_start/char_end, página/hoja y hash.
+- BM25 es la línea base; vectores/híbrido solo tras evaluación (E8).
+- Publicación de una versión = una transacción en el índice.
+- Ingesta secuencial (un worker por workspace); el chat corre en paralelo y solo ve publicados.
+- interrupt(): sin efectos secundarios antes; el nodo se reejecuta al reanudar.
+
+## Forma de trabajo
+- Trabajar epic por epic; empezar en modo plan; una historia por PR.
+- No afirmar que una prueba pasó sin ejecutarla; pegar la salida en el PR.
+- Justificar cada dependencia nueva. Registrar decisiones nuevas como ADR en docs/adr/.
+- Separar hechos confirmados, propuestas y decisiones pendientes.
+- Ante una duda de producto listada en docs/BRIEF.md §26, aplicar la recomendación y dejar ADR.
+- Código e identificadores en inglés; documentación y mensajes al usuario en español neutro.
+
+## Estado actual (actualizar al cerrar cada epic)
+- ✅ E0 fundaciones · ✅ E1 dominio/puertos/fidelidad/política · ✅ E2 Docling (cliente async, procedencia,
+  extractores, detector, Docling simulado) · ✅ E3 grafo de ingesta + corpus + CLI · ✅ E4 chunking, FTS5/BM25,
+  relaciones, reindex · ✅ E5 API FastAPI + worker secuencial + SSE · ✅ E6 chat agéntico (StateGraph con
+  verificación de citas, modo sin LLM, Groq vía init_chat_model) · ✅ E7 frontend React+Vite+TS (frontend/,
+  servido por FastAPI desde frontend/dist).
+- FASE2 en curso: plan en docs/FASE2.md (orden revisado); ✅ T0 (docs/estado-fase2.md) · T1 (ADR-018:
+  ask --debug, volcados en data/traces/, sondeo real del LLM en doctor, respaldo sin LLM; docs/diagnostico-T1.md).
+  ✅ F2-E5a `wiki eval` (búsqueda: Recall@8 0.80, MRR 0.81; eval/runs/). ✅ F2-E6a: section_id en resultados +
+  herramienta read_passage (q01–q04: 4/4 correctas, −55–80 % tokens). F2-E1: auditoría/contrato/ADR-019/020 en
+  propuesta, esperan aprobación del usuario antes de F2-E2. Pendiente: q05–q11 tras la cuota diaria de Groq.
+  ✅ F2-E7 (eval/runs/F2-E7-informe.md): dataset base-v1 (43 preg.); Snowball por defecto (ADR-023, R@8 .875→.931);
+  pesos BM25 y tamaño de fragmento sin cambio (3000 prometedor: decidir con evaluación de respuestas).
+  ✅ F2-E5b código: `wiki eval --answers [--only q01,q02] [--no-judge]` (A/B/C/D/E automático, juez LLM opcional);
+  falta correrlo con un LLM disponible. ✅ Panel de depuración en el frontend (casilla "Depuración" del chat, P9).
+  ✅ F2-E9 servidor MCP de solo lectura: `wiki mcp [--transport http]` (ADR-024, docs/runbooks/mcp.md).
+  ✅ F2-E3 bóveda Obsidian: `wiki vault` (ADR-021, docs/runbooks/obsidian.md). Páginas con front matter + bloques
+  wiki:*; hash/chunking/fidelidad SIEMPRE sobre el cuerpo (CorpusStore.read_body/body_sha256). Layout sin mover.
+  ✅ F2-E4 ediciones desde Obsidian (ADR-022): `wiki sync` + worker cada 5 s; trabajo kind=edit → load_edit →
+  validación contra el original → vN+1; page_starts reubicados; instantánea artifacts/<DOC>/v<N>.published.md.
+  ✅ F2-E2 telemetría (ADR-019/020 aprobadas): data/db/telemetry.sqlite, `wiki trace [RUN|THR|JOB|req]`, GET /runs;
+  texto solo con WIKI_TRACE_CONTENT=local; hilos de chat >30 días se podan al arrancar.
+  ✅ F2-E6 paso 1 (ADR-025): búsqueda previa por defecto (WIKI_AGENT_PREFETCH) → modelo local 1/11 → 9/11.
+  LLM local: qwen3-4b-8k = qwen3:4b-instruct-2507 + num_ctx 8192 (docs/runbooks/qwen3-4b-8k.Modelfile).
+  ✅ Mejoras de la guía (guia_wiki_agentica_claude.md, 2026-10-27):
+  - `wiki ingest <carpeta> -r --include/--exclude`: omite por SHA-256 antes de copiar (publicado, en curso o en
+    cuarentena) y no se detiene ante un error.
+  - MD/TXT se convierten sin Docling (ADR-026, WIKI_NATIVE_FORMATS). TXT está habilitado.
+  - Duplicados de trabajos en curso o en revisión. Reintentos manuales limitados (WIKI_MAX_MANUAL_RETRIES).
+  - validate-corpus no se cae con un YAML roto y verifica ubicación, formatos y originales duplicados.
+  - access.classification (ADR-027): se registra y se filtra. Cómo aplicarla en el chat está PENDIENTE de
+    aprobación.
+  - Filtros de búsqueda (formato, clasificación, fecha) en la CLI, MCP y la herramienta del agente.
+    original_name en cada resultado.
+  - [[wikilinks]] como enlaces explícitos. reindex recalcula todas las relaciones (--relations-only).
+  - Migraciones: registry v3 e index v2. Correr `wiki reindex` en data/ para poblar clasificación y archivo
+    original.
+  ✅ F2-E10 rerank (ADR-028):
+  - RerankingSearchIndex: cross-encoder mMiniLM ONNX que reordena los 10 primeros de BM25 (256 tokens). Va en
+    el camino de consulta; la ingesta y las relaciones usan el índice sin rerank.
+  - Resultado: MRR .779→.852, R@3 .838→.932, p95 0,85 s.
+  - Extra `rerank` (uv sync … --extra rerank). WIKI_RERANK=onnx; el valor por defecto en el código es none.
+  ✅ ADR-029: dataset eval/datasets/temas-v1.yaml ("¿qué es X?", con X = tema del documento). Si BM25 empata,
+  se repite puntuando solo el contenido. temas-v1: MRR .28→.35; base-v1 sin cambios.
+  ✅ ADR-030 fichas generadas:
+  - Pasajes y documento, con citas validadas. Nunca se citan.
+  - Artefacto v<N>.summaries.json, con avance guardado pasaje por pasaje.
+  - `wiki summarize`, el worker cuando está ocioso y `wiki eval --delivery`.
+  - El chat recibe un paquete de orientación (ficha del documento + ficha del pasaje + 2 lecturas):
+    temas-v1 entregado 17 %→67 %; base-v1 igual.
+  - Solo LLM local (decisión del usuario), con qwen3-4b-8k.
+  - Hecho: El Quinto Sello. Pendientes: El Rapto y el Informe anual.
+  - AVISAR AL USUARIO antes de cargar cualquier modelo en Ollama y al terminar.
+  - Pendiente: eval --answers con y sin rerank. Siguen los pasos 2 (dataset con preguntas entre documentos) y
+    3 (chat v2 orquestador/workers).
+- LLM: el .env usa ollama:qwen3:8b (elección del usuario); muere por OOM cuando hay <≈5,6 GB libres; Groq
+  (openai/gpt-oss-120b) responde. Pendiente: E6.5 spike create_agent (opcional).
+- Frontend: cd frontend && npm ci && npm run build | npm run dev (proxy a :8000) | npm test.
+- Aceptación real hecha: Rapture.pdf → PUBLISHED (hash conservado, 45 págs, 73 fragmentos, fidelidad 0.999/1.0,
+  páginas citadas verificadas contra pdftotext).
+- Decisiones: docs/adr/ADR-013..030 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
+- Pruebas reales contra Docling: `LIVE_RAPTURE_PDF=... uv run pytest -m docling_live`.
+- 2026-10-31: spike BM25+trigram/LIKE descartado (sin mejora). .env: WIKI_AGENT_PREFETCH_READ=2 y
+  WIKI_RERANK_CANDIDATES=20 → evidencia entregada base-v1 86,5 %, temas-v1 83,3 % (eval/runs/20261031T0838*).
+  Pendiente de cierre: cross_doc (0 %), numeric_table (50 %), fichas de El Rapto/Informe anual, eval --answers.
+- Commits solo cuando el usuario lo pida (primer commit: 2026-10-31).

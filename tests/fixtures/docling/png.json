@@ -1,0 +1,85 @@
+{
+ "source": "docling-serve 1.37.0 (conversión real de tests/fixtures/generators.py)",
+ "md": "## Factura 2024 total 11250",
+ "json": {
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "a",
+  "origin": {
+   "mimetype": "application/pdf",
+   "binary_hash": 3409700178209359424,
+   "filename": "a.png",
+   "uri": null
+  },
+  "furniture": {
+   "self_ref": "#/furniture",
+   "parent": null,
+   "children": [],
+   "content_layer": "furniture",
+   "meta": null,
+   "name": "_root_",
+   "label": "unspecified"
+  },
+  "body": {
+   "self_ref": "#/body",
+   "parent": null,
+   "children": [
+    {
+     "$ref": "#/texts/0"
+    }
+   ],
+   "content_layer": "body",
+   "meta": null,
+   "name": "_root_",
+   "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+   {
+    "self_ref": "#/texts/0",
+    "parent": {
+     "$ref": "#/body"
+    },
+    "children": [],
+    "content_layer": "body",
+    "meta": null,
+    "label": "section_header",
+    "prov": [
+     {
+      "page_no": 1,
+      "bbox": {
+       "l": 17.666666666666668,
+       "t": 73.0,
+       "r": 130.0,
+       "b": 56.33333333333333,
+       "coord_origin": "BOTTOMLEFT"
+      },
+      "charspan": [
+       0,
+       24
+      ]
+     }
+    ],
+    "orig": "Factura 2024 total 11250",
+    "text": "Factura 2024 total 11250",
+    "formatting": null,
+    "hyperlink": null,
+    "level": 1
+   }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+   "1": {
+    "size": {
+     "width": 480.0,
+     "height": 120.0
+    },
+    "image": null,
+    "page_no": 1
+   }
+  }
+ }
+}

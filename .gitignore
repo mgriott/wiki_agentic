@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+.coverage
+htmlcov/
+dist/
+build/
+.env
+data/
+eval/runs/*
+!eval/runs/.gitkeep
+node_modules/
+frontend/dist/

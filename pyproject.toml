@@ -1,0 +1,155 @@
+[project]
+name = "wiki-agentica"
+version = "0.1.0"
+description = "Wiki Agéntica: wiki de conocimiento en Markdown con ingesta gobernada (Docling Serve) y chat agéntico con citas verificables."
+readme = "README.md"
+authors = [
+    { name = "Moises Griott", email = "griott@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.143.2",
+    "httpx>=0.28.1",
+    "langchain>=1.4.6",
+    "langchain-core>=1.6.11",
+    "langgraph>=1.2.15",
+    "langgraph-checkpoint-sqlite>=3.1.2",
+    "mcp>=2.3,<3",
+    "pydantic>=2.14.1",
+    "pydantic-settings>=2.16.0",
+    "python-multipart>=0.0.32",
+    "pyyaml>=6.0.3",
+    "snowballstemmer>=2.2",
+    "sse-starlette>=3.5.0",
+    "structlog>=26.1.0",
+    "typer>=0.27.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+wiki = "wiki_agentica.bootstrap.entrypoints:cli_main"
+
+[project.optional-dependencies]
+llm-anthropic = [
+    "langchain-anthropic>=1.7.6",
+]
+llm-openai = [
+    "langchain-openai>=1.7.2",
+]
+rerank = [
+    "huggingface-hub>=2.3.0",
+    "onnxruntime>=1.31.1",
+    "tokenizers>=0.23.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.15",
+    "mypy>=2.4.0",
+    "openpyxl>=3.1.5",
+    "pillow>=12.3.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "python-docx>=1.2.0",
+    "python-pptx>=1.0.2",
+    "reportlab>=5.0.1",
+    "respx>=0.23.1",
+    "ruff>=0.17.1",
+    "types-pyyaml>=6.0.12.20260906",
+]
+
+# ---------------------------------------------------------------- calidad
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "PTH"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # textos en español con caracteres ambiguos
+    "SIM905",  # listas de palabras como "a b c".split() son más legibles
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ASYNC240"]  # E/S de archivos pequeños en pruebas async
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option", "typer.Argument", "fastapi.Depends"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+explicit_package_bases = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["reportlab.*", "openpyxl.*", "pptx.*", "docx.*", "onnxruntime.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "docling_live: requiere un Docling Serve real (WIKI_DOCLING_URL)",
+    "rerank_live: requiere el extra rerank y el modelo ONNX en el caché de Hugging Face",
+]
+
+# ---------------------------------------------------------------- reglas hexagonales (§9.2)
+
+[tool.importlinter]
+root_package = "wiki_agentica"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Capas hexagonales: bootstrap > adapters > application > domain"
+type = "layers"
+layers = [
+    "wiki_agentica.bootstrap",
+    "wiki_agentica.adapters",
+    "wiki_agentica.application",
+    "wiki_agentica.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "El dominio es puro (sin librerías externas ni I/O)"
+type = "forbidden"
+source_modules = ["wiki_agentica.domain"]
+forbidden_modules = [
+    "pydantic", "pydantic_settings", "langgraph", "langchain", "langchain_core",
+    "httpx", "fastapi", "starlette", "sqlite3", "yaml", "structlog", "typer", "subprocess",
+    "onnxruntime", "tokenizers", "huggingface_hub", "numpy",
+]
+
+[[tool.importlinter.contracts]]
+name = "La aplicación no conoce infraestructura concreta"
+type = "forbidden"
+source_modules = ["wiki_agentica.application"]
+forbidden_modules = [
+    "httpx", "fastapi", "starlette", "sqlite3", "yaml", "typer", "subprocess",
+    "pydantic_settings", "langchain_anthropic", "langchain_openai",
+    "onnxruntime", "tokenizers", "huggingface_hub", "numpy",
+]
+# Nota: import-linter no permite prohibir subpaquetes externos (langgraph.checkpoint.sqlite);
+# el checkpointer concreto se inyecta desde bootstrap.
+
+[[tool.importlinter.contracts]]
+name = "Adaptadores de entrada y salida no se conocen entre sí"
+type = "independence"
+modules = ["wiki_agentica.adapters.inbound", "wiki_agentica.adapters.outbound"]

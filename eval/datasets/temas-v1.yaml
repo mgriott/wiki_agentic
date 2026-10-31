@@ -1,0 +1,49 @@
+# Dataset temas v1 (2026-10-28): preguntas sobre el TEMA CENTRAL de un documento ("¿qué es X?" cuando X es
+# el título). Caso detectado por el usuario: "¿qué es el quinto sello?" deja a BM25 sin términos que
+# distingan (todos los fragmentos llevan "Quinto Sello" en el título). Se mide aparte de base-v1 para no
+# romper la serie comparable. Evidencia anclada por cita textual; grade 2 = explica el tema, 1 = parcial.
+- id: t01
+  question: "¿Qué es el quinto sello?"
+  type: document_topic
+  answer_points: ["Apocalipsis 6:9: las almas bajo el altar", "no son la Iglesia Novia ni los mártires de la iglesia primitiva", "son Israel: judíos martirizados (p. ej. bajo Eichmann) entre la muerte de Cristo y el arrebatamiento"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Estos son Israel. Es Israel mismo.", grade: 2}
+    - {doc_id: DOC-000003, quote: "esos verdaderos judíos que tenían sus nombres en el Libro", grade: 2}
+    - {doc_id: DOC-000003, quote: "ya subieron en el Rapto en el capítulo 4 de Apocalipsis", grade: 1}
+- id: t02
+  question: "¿De qué trata el sermón El Quinto Sello?"
+  type: document_topic
+  answer_points: ["la apertura del Quinto Sello (Apocalipsis 6:9-11)", "las almas bajo el altar son Israel, no la Iglesia"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Estos son Israel. Es Israel mismo.", grade: 2}
+    - {doc_id: DOC-000003, quote: "esos verdaderos judíos que tenían sus nombres en el Libro", grade: 2}
+    - {doc_id: DOC-000003, quote: "ya subieron en el Rapto en el capítulo 4 de Apocalipsis", grade: 1}
+- id: t03
+  question: "Explícame el quinto sello"
+  type: document_topic
+  answer_points: ["las almas bajo el altar son Israel, no la Iglesia Novia"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Estos son Israel. Es Israel mismo.", grade: 2}
+    - {doc_id: DOC-000003, quote: "esos verdaderos judíos que tenían sus nombres en el Libro", grade: 2}
+- id: t04
+  question: "¿Qué es el Rapto?"
+  type: document_topic
+  answer_points: ["es únicamente para la Novia", "es una revelación para la Iglesia, la Novia", "una aclamación, una voz, una trompeta"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "es únicamente para la Novia", grade: 2}
+    - {doc_id: DOC-000001, quote: "para ella el Rapto es una revelación", grade: 2}
+    - {doc_id: DOC-000001, quote: "Una aclamación, una voz, una trompeta", grade: 1}
+- id: t05
+  question: "¿Qué enseña el sermón El Rapto?"
+  type: document_topic
+  answer_points: ["el Rapto es para la Novia", "es una revelación"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "es únicamente para la Novia", grade: 2}
+    - {doc_id: DOC-000001, quote: "para ella el Rapto es una revelación", grade: 2}
+- id: t06
+  question: "¿De qué trata el informe anual?"
+  type: document_topic
+  answer_points: ["facturación de 1250 millones en 2024", "margen operativo del 18 %", "perspectivas: expansión regional, inversión tecnológica"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "La facturación consolidada alcanzó 1250 millones", grade: 2}
+    - {doc_id: DOC-000002, quote: "Perspectivas para el próximo ejercicio", grade: 1}

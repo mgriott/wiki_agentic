@@ -1,0 +1,9 @@
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.11.0
+    container_name: wiki-agentica-jaeger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    restart: unless-stopped
