@@ -7,7 +7,8 @@ Devuelven estructuras JSON-serializables pensadas para el modelo (compactas y co
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -24,6 +25,8 @@ from wiki_agentica.application.ports import (
 )
 from wiki_agentica.domain.errors import InvalidIdentifierError
 from wiki_agentica.domain.identifiers import ChunkRef, format_chunk_id, parse_chunk_id
+from wiki_agentica.domain.markdown import clean_title
+from wiki_agentica.domain.mentions import Mention, document_aliases, find_mentions
 from wiki_agentica.domain.models import Chunk, Locator, SearchHit
 from wiki_agentica.domain.states import Classification, SourceFormat
 from wiki_agentica.domain.summaries import short_id
@@ -99,7 +102,7 @@ def hit_dict(hit: SearchHit) -> dict[str, Any]:
         "chunk_id": hit.chunk_id,
         "doc_id": hit.doc_id,
         "section_id": hit.section_id,
-        "title": hit.title,
+        "title": clean_title(hit.title),
         **source,
         "heading_path": list(hit.heading_path),
         "snippet": hit.snippet,
@@ -123,7 +126,7 @@ def summary_dict(hit: SummaryHit) -> dict[str, Any]:
         "generated": True,
         "note": GENERATED_NOTE,
         "doc_id": hit.doc_id,
-        "title": hit.title,
+        "title": clean_title(hit.title),
         "level": hit.level,
         "heading_path": list(hit.heading_path),
         "summary": text,
@@ -139,9 +142,65 @@ class QueryService:
     corpus: CorpusStore
     summaries: SummaryIndex | None = None  # capa de resúmenes generados (ADR-030)
     reranker: Reranker | None = None  # reordena los resúmenes candidatos (ADR-028)
+    # Clasificaciones que el chat no puede ver (ADR-033): con un LLM en la nube, los documentos
+    # confidential/restricted no aparecen en búsquedas, lecturas, fichas ni listados.
+    withheld: frozenset[Classification] = frozenset()
+    # nombres de documento ya calculados, por (workspace, doc, versión); solo es una caché
+    _aliases: dict[tuple[str, str, int], frozenset[str]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+
+    def _hidden(self, workspace_id: str) -> set[str]:
+        """Documentos que el chat no puede ver por su clasificación."""
+        if not self.withheld:
+            return set()
+        return {
+            d.doc_id
+            for d in self.index.list_documents(workspace_id)
+            if d.classification in self.withheld
+        }
+
+    def _scope(self, workspace_id: str, doc_ids: Sequence[str] | None) -> tuple[str, ...] | None:
+        """``doc_ids`` efectivos de una búsqueda. ``()`` = sin restricción; ``None`` = no hay
+        nada visible (la búsqueda debe devolver vacío)."""
+        hidden = self._hidden(workspace_id)
+        if not hidden:
+            return tuple(doc_ids or ())
+        visible = [
+            d.doc_id for d in self.index.list_documents(workspace_id) if d.doc_id not in hidden
+        ]
+        scope = [d for d in doc_ids if d in visible] if doc_ids else visible
+        return tuple(scope) if scope else None
+
+    def _denied(self, workspace_id: str, doc_id: str) -> dict[str, Any] | None:
+        if doc_id in self._hidden(workspace_id):
+            return {"error": f"{doc_id} no está disponible en este chat por su clasificación"}
+        return None
+
+    def mentions(self, workspace_id: str, text: str) -> list[Mention]:
+        """Documentos que nombra el texto (título, archivo o primera línea), en orden."""
+        names: dict[str, frozenset[str]] = {}
+        for doc in self.index.list_documents(workspace_id):
+            key = (workspace_id, doc.doc_id, doc.version)
+            if key not in self._aliases:
+                first = self.index.get_chunks(
+                    workspace_id, [format_chunk_id(doc.doc_id, doc.version, 0)]
+                )
+                line = first[0].content.strip().splitlines()[0] if first else ""
+                self._aliases[key] = document_aliases(doc.title, doc.original_name, line)
+            names[doc.doc_id] = self._aliases[key]
+        hidden = self._hidden(workspace_id)
+        return [m for m in find_mentions(text, names) if m.doc_id not in hidden]
+
+    def named_documents(self, workspace_id: str, text: str) -> list[str]:
+        return [m.doc_id for m in self.mentions(workspace_id, text)]
 
     def search_summaries(
-        self, workspace_id: str, query: str, top_k: int = 1
+        self,
+        workspace_id: str,
+        query: str,
+        top_k: int = 1,
+        doc_ids: Sequence[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Resúmenes generados más pertinentes para la pregunta (vacío si no hay capa)."""
         if self.summaries is None:
@@ -154,8 +213,13 @@ class QueryService:
             strategy="bm25-fts5" + ("+rerank" if self.reranker else ""),
             query_ref=telemetry.ref(query),
         ) as span:
+            scope = self._scope(workspace_id, doc_ids)
+            if scope is None:
+                return []
             pool = self.summaries.search_summaries(
-                SearchQuery(workspace_id, query, top_k=10 if self.reranker else top_k)
+                SearchQuery(
+                    workspace_id, query, top_k=10 if self.reranker else top_k, doc_ids=scope
+                )
             )
             if self.reranker is not None and len(pool) > 1:
                 try:
@@ -172,7 +236,11 @@ class QueryService:
         """Paquete de orientación para la búsqueda previa (ADR-030): la ficha del DOCUMENTO más
         pertinente (su tesis) y, si es otra, la del PASAJE más pertinente (el detalle). Una pregunta
         amplia necesita la tesis; una puntual, el pasaje: se entregan ambas y el modelo elige."""
-        found = self.search_summaries(workspace_id, query, top_k=3)
+        # si la pregunta nombra documentos, la ficha es de uno de ellos («en futuro hogar»)
+        named = self.named_documents(workspace_id, query)
+        found = self.search_summaries(workspace_id, query, top_k=3, doc_ids=named or None)
+        if not found and named:
+            found = self.search_summaries(workspace_id, query, top_k=3)
         if not found:
             return []
         best = found[0]
@@ -188,13 +256,15 @@ class QueryService:
 
     def get_overview(self, workspace_id: str, doc_id: str) -> dict[str, Any]:
         """Resumen generado del documento y de sus pasajes, con los fragmentos que citan."""
+        if denied := self._denied(workspace_id, doc_id):
+            return denied
         items = self.summaries.document_summaries(workspace_id, doc_id) if self.summaries else []
         if not items:
             return {"error": f"{doc_id} todavía no tiene resúmenes generados"}
         document = [summary_dict(i) for i in items if i.level == "document"]
         return {
             "doc_id": doc_id,
-            "title": items[0].title,
+            "title": clean_title(items[0].title),
             "generated": True,
             "note": GENERATED_NOTE,
             "document": document[0]["summary"] if document else None,
@@ -220,6 +290,9 @@ class QueryService:
     ) -> list[dict[str, Any]]:
         top_k = max(1, min(top_k, 20))
         filters = filters or SearchFilters()
+        scope = self._scope(workspace_id, doc_ids)
+        if scope is None:
+            return []
         with telemetry.span(
             "retrieval.search",
             component="retrieval.fts5",
@@ -234,19 +307,22 @@ class QueryService:
             },
             query_ref=telemetry.ref(query),
         ) as span:
-            hits = self.index.search(
-                SearchQuery(
-                    workspace_id,
-                    query,
-                    top_k,
-                    mode,
-                    tuple(doc_ids or ()),
-                    formats=filters.formats,
-                    classifications=filters.classifications,
-                    published_after=filters.published_after,
-                    published_before=filters.published_before,
-                )
+            base = SearchQuery(
+                workspace_id,
+                query,
+                top_k,
+                mode,
+                scope,
+                formats=filters.formats,
+                classifications=filters.classifications,
+                published_after=filters.published_after,
+                published_before=filters.published_before,
             )
+            hits = self.index.search(base)
+            if not doc_ids:
+                hits, covered = self._cover_named(base, query, hits)
+                if covered:
+                    span.set(covered_docs=covered)
             span.set(
                 returned=len(hits),
                 results=[
@@ -263,7 +339,33 @@ class QueryService:
         telemetry.stats()["queries"].append(telemetry.ref(query))
         return [hit_dict(h) for h in hits]
 
+    def _cover_named(
+        self, base: SearchQuery, query: str, hits: list[SearchHit]
+    ) -> tuple[list[SearchHit], list[str]]:
+        """Si la consulta nombra documentos («según El Rapto», «en futuro hogar», comparaciones),
+        asegura evidencia de cada uno (ADR-032): el mejor resultado de cada documento nombrado va
+        primero y el resto sigue en su orden. Solo AÑADE: no excluye nada, así que un nombre usado
+        como tema y no como alcance no hace perder resultados."""
+        mentions = self.mentions(base.workspace_id, query)
+        if not mentions:
+            return hits, []
+        named = [m.doc_id for m in mentions]
+        lead: list[SearchHit] = []
+        for doc_id in named:
+            best = next((h for h in hits if h.doc_id == doc_id), None)
+            if best is None:
+                scoped = self.index.search(replace(base, top_k=1, doc_ids=(doc_id,)))
+                best = scoped[0] if scoped else None
+            if best is not None:
+                lead.append(best)
+        lead.sort(key=lambda h: -h.score)
+        seen = {h.chunk_id for h in lead}
+        merged = [*lead, *(h for h in hits if h.chunk_id not in seen)]
+        return merged[: base.top_k], named
+
     def get_section(self, workspace_id: str, doc_id: str, section_id: str) -> dict[str, Any]:
+        if denied := self._denied(workspace_id, doc_id):
+            return denied
         with telemetry.span(
             "retrieval.read", component="retrieval.read", tool="get_section", doc_id=doc_id
         ) as span:
@@ -293,6 +395,8 @@ class QueryService:
             ref = parse_chunk_id(chunk_id)
         except InvalidIdentifierError:
             return {"error": f"chunk_id inválido: {chunk_id}"}
+        if denied := self._denied(workspace_id, ref.doc_id):
+            return denied
         before, after = max(0, min(before, 3)), max(0, min(after, 3))
         with telemetry.span(
             "retrieval.read", component="retrieval.read", tool="read_passage", doc_id=ref.doc_id
@@ -337,6 +441,8 @@ class QueryService:
         }
 
     def get_document(self, workspace_id: str, doc_id: str, max_chars: int = 1500) -> dict[str, Any]:
+        if denied := self._denied(workspace_id, doc_id):
+            return denied
         meta = self.metadata.read(workspace_id, doc_id)
         if meta is None or meta.get("publication", {}).get("status") != "published":
             return {"error": f"{doc_id} no está publicado en este workspace"}
@@ -344,7 +450,7 @@ class QueryService:
         outline = self.index.document_outline(workspace_id, doc_id)
         return {
             "doc_id": doc_id,
-            "title": meta["title"],
+            "title": clean_title(meta["title"]),
             "format": meta["source"]["format"],
             "original_name": meta["source"]["original_name"],
             "pages": meta["source"].get("pages"),
@@ -363,7 +469,14 @@ class QueryService:
         return {"summary": document[0]["summary"], "summary_note": GENERATED_NOTE}
 
     def get_related(self, workspace_id: str, doc_id: str) -> list[dict[str, Any]]:
-        titles = {d.doc_id: d.title for d in self.index.list_documents(workspace_id)}
+        if self._denied(workspace_id, doc_id):
+            return []
+        hidden = self._hidden(workspace_id)
+        titles = {
+            d.doc_id: clean_title(d.title)
+            for d in self.index.list_documents(workspace_id)
+            if d.doc_id not in hidden
+        }
         relations = [
             *self.relations.related(workspace_id, doc_id),
             *self.relations.backlinks(workspace_id, doc_id),
@@ -380,14 +493,16 @@ class QueryService:
         ]
 
     def list_documents(self, workspace_id: str) -> list[dict[str, Any]]:
+        hidden = self._hidden(workspace_id)
         return [
             {
                 "doc_id": d.doc_id,
-                "title": d.title,
+                "title": clean_title(d.title),
                 "format": d.source_format.value,
                 "published_at": d.published_at.isoformat(),
                 "verification": d.verification.value,
                 "chunks": d.chunk_count,
             }
             for d in self.index.list_documents(workspace_id)
+            if d.doc_id not in hidden
         ]

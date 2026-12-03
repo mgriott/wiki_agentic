@@ -96,12 +96,34 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
   - AVISAR AL USUARIO antes de cargar cualquier modelo en Ollama y al terminar.
   - Pendiente: eval --answers con y sin rerank. Siguen los pasos 2 (dataset con preguntas entre documentos) y
     3 (chat v2 orquestador/workers).
-- LLM: el .env usa ollama:qwen3:8b (elección del usuario); muere por OOM cuando hay <≈5,6 GB libres; Groq
-  (openai/gpt-oss-120b) responde. Pendiente: E6.5 spike create_agent (opcional).
+  ✅ F2-E8 búsqueda híbrida (ADR-031, 2026-12-02): semántica por ventanas de 600 car. (e5-small ONNX, tabla
+  chunk_vectors, mejor ventana por fragmento) + BM25 con RRF, por debajo del rerank. ACTIVA en .env
+  (`WIKI_SEARCH_MODE=hybrid`; por defecto del código `bm25`; tras cambiar modelo/ventana: `wiki reindex`).
+  vs BM25+rerank: temas-v1 R@8 .36→.56, parafrasis-v1 (nuevo, 19 preg.) R@8 .74→.84, base-v1 R@8 igual (.987),
+  entrega base-v1 .865→.838 (pierde q44). Latencia p95 +0,4 s. El vector del fragmento entero NO servía.
+  Sesgo: la ventana se eligió con parafrasis-v1. Pendiente: datasets más grandes y cross_doc.
+  ✅ ADR-032 cobertura por documento nombrado (2026-12-02): si la consulta nombra ≥2 documentos (título, archivo
+  o primera línea; `domain/mentions.py`), `QueryService.search_knowledge` pone primero el mejor resultado de cada
+  uno (solo añade). Entrega base-v1 .838→.865 (cross_doc 0→1, es 1 pregunta); temas/paráfrasis iguales. Dataset
+  nuevo `entre-docs-v1` (5 preg., neutral: dentro del documento la evidencia queda en puestos 3–12) y plantilla
+  `eval/datasets/propias-v1.yaml` para las preguntas del usuario (única medida sin sesgo). numeric_table q03 y
+  q07/q18/q27/q44 son casi aciertos (puestos 3–8): 4 políticas de lectura probadas, ninguna justifica su costo.
+  ✅ ADR-033 (clasificación en el chat): con proveedor en la nube (groq/anthropic/openai/azure_openai) los
+  documentos confidential/restricted son invisibles para el chat y las fichas (`QueryService.withheld`); con
+  Ollama o sin LLM no cambia nada. Dataset `propias-v1` (21 preg., escritas por Claude por encargo; no son
+  independientes). ADR-034: reformulación de consultas con LLM descartada (72→67/86), chat v2 aplazado.
+  ADR-032 ampliado: alcance con 1 documento nombrado («en futuro hogar»), nombres cortos, títulos repetidos
+  limpios solo al mostrar/nombrar (el índice conserva el original), guarda contra primeras líneas que son
+  oraciones. A/B respuestas (servidor, gemma4:26b): híbrido 15/19 vs BM25 12/19 en parafrasis-v1, 4/6 vs 2/6 en
+  temas-v1. Fichas de los 4 docs hechas. 508 pytest OK, ruff/mypy/lint-imports limpios. Sin commitear.
+- LLM: el .env apunta a un SERVIDOR DE MODELOS REMOTO por Tailscale (`WIKI_LLM_BASE_URL`, hoy gemma4:26b).
+  REGLA DEL USUARIO (2026-12-02): NUNCA usar el Ollama de este equipo (hay un `ollama serve` local: no tocarlo);
+  `wiki doctor` ya no mide la memoria local cuando el servidor es remoto. Fichas: `WIKI_SUMMARY_MODEL=gemma4:26b`
+  (~25 s por pasaje). Groq (openai/gpt-oss-120b) sigue disponible. Pendiente: E6.5 spike create_agent (opcional).
 - Frontend: cd frontend && npm ci && npm run build | npm run dev (proxy a :8000) | npm test.
 - Aceptación real hecha: Rapture.pdf → PUBLISHED (hash conservado, 45 págs, 73 fragmentos, fidelidad 0.999/1.0,
   páginas citadas verificadas contra pdftotext).
-- Decisiones: docs/adr/ADR-013..030 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
+- Decisiones: docs/adr/ADR-013..033 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
 - Pruebas reales contra Docling: `LIVE_RAPTURE_PDF=... uv run pytest -m docling_live`.
 - 2026-10-31: spike BM25+trigram/LIKE descartado (sin mejora). .env: WIKI_AGENT_PREFETCH_READ=2 y
   WIKI_RERANK_CANDIDATES=20 → evidencia entregada base-v1 86,5 %, temas-v1 83,3 % (eval/runs/20261031T0838*).

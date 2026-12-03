@@ -24,7 +24,7 @@ from langgraph.config import get_config, get_stream_writer
 
 from wiki_agentica.application import telemetry
 from wiki_agentica.application.chat.budget import compact_turn, fit_result
-from wiki_agentica.application.chat.prefetch import plan_reads
+from wiki_agentica.application.chat.prefetch import balance, plan_reads
 from wiki_agentica.application.chat.prompts import (
     FORCE_ANSWER_PROMPT,
     INSUFFICIENT_MARKER,
@@ -304,6 +304,25 @@ class ChatNodes:
         )
         found_messages, evidence, trace = self._execute(search.tool_calls, ws, [])
         messages: list[AnyMessage] = [search, *found_messages]
+        # Pregunta que NOMBRA documentos (ADR-032): una búsqueda acotada a cada uno, para que el
+        # modelo vea resultados de todos y no responda con el que más pesa en el ranking.
+        named = self.d.query.named_documents(ws, question)
+        if named:
+            per_doc = AIMessage(
+                "",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": question, "top_k": 3, "doc_ids": [doc_id]},
+                        "id": f"prefetch-search-{doc_id}",
+                    }
+                    for doc_id in named
+                ],
+                additional_kwargs=PREFETCH,
+            )
+            per_doc_messages, per_doc_evidence, trace = self._execute(per_doc.tool_calls, ws, trace)
+            messages += [per_doc, *per_doc_messages]
+            evidence |= per_doc_evidence
         # Resumen generado más pertinente (ADR-030): orienta en preguntas amplias y añade una
         # lectura, la del fragmento que más cita, para que la evidencia citable sea texto real.
         summaries: list[dict[str, Any]] = []
@@ -329,6 +348,8 @@ class ChatNodes:
                 messages += [overview, *summary_messages]
         # la evidencia conserva el orden del ranking (dict ordenado por inserción)
         ranked = [k for k, v in evidence.items() if not v.get("full")]
+        if named:
+            ranked = balance(ranked, named)
         to_read, extra = plan_reads(ranked, summaries, self.d.prefetch_read)
         calls = [
             {

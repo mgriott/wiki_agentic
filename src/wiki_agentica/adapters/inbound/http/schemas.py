@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from wiki_agentica.domain.markdown import clean_title
 from wiki_agentica.domain.models import IngestionJob, JobEvent, Locator, SearchHit, Section
 
 
@@ -95,7 +96,7 @@ class SearchHitOut(BaseModel):
         return cls(
             chunk_id=hit.chunk_id,
             doc_id=hit.doc_id,
-            title=hit.title,
+            title=clean_title(hit.title),
             heading_path=list(hit.heading_path),
             snippet=hit.snippet,
             score=hit.score,

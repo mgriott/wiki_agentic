@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from wiki_agentica.adapters.inbound.http.context import HttpContext, get_ctx
 from wiki_agentica.adapters.inbound.http.schemas import DocumentOut, SearchHitOut, SectionOut
 from wiki_agentica.application.services import NotFoundError
+from wiki_agentica.domain.markdown import clean_title
 
 router = APIRouter(tags=["documentos"])
 Ctx = Annotated[HttpContext, Depends(get_ctx)]
@@ -29,7 +30,7 @@ async def list_documents(ws: str, ctx: Ctx) -> list[DocumentOut]:
             DocumentOut(
                 doc_id=doc.doc_id,
                 workspace_id=doc.workspace_id,
-                title=doc.title,
+                title=clean_title(doc.title),
                 current_version=doc.current_version,
                 publication_status=doc.publication_status.value,
                 source_format=item.source_format.value if item else None,

@@ -55,7 +55,12 @@ from wiki_agentica.application.use_cases.summaries import (
 from wiki_agentica.application.use_cases.vault import VaultReport, refresh_vault
 from wiki_agentica.domain.errors import DomainError
 from wiki_agentica.domain.models import Document, IngestionJob, JobEvent, SearchHit, Section
-from wiki_agentica.domain.states import Classification, JobState, ReviewDecision
+from wiki_agentica.domain.states import (
+    DEFAULT_CLASSIFICATION,
+    Classification,
+    JobState,
+    ReviewDecision,
+)
 from wiki_agentica.domain.summaries import DocumentSummaries
 
 
@@ -107,6 +112,13 @@ class WikiApp:
     summary_index: SummaryIndex | None = None
     summary_model: BaseChatModel | None = None
     summary_config: SummaryConfig | None = None
+    # Clasificaciones que no se envían al LLM (proveedor en la nube, ADR-033)
+    withheld: frozenset[Classification] = frozenset()
+
+    def _is_withheld(self, workspace_id: str, doc_id: str) -> bool:
+        meta = self.deps.metadata.read(workspace_id, doc_id) or {}
+        value = meta.get("access", {}).get("classification", DEFAULT_CLASSIFICATION.value)
+        return value in {c.value for c in self.withheld}
 
     @property
     def summaries_enabled(self) -> bool:
@@ -117,7 +129,8 @@ class WikiApp:
         )
 
     def pending_summaries(self, workspace_id: str) -> list[str]:
-        return pending_summaries(workspace_id, self.deps.metadata, self.deps.corpus)
+        pending = pending_summaries(workspace_id, self.deps.metadata, self.deps.corpus)
+        return [d for d in pending if not self._is_withheld(workspace_id, d)]
 
     async def summarize(
         self,
@@ -131,6 +144,10 @@ class WikiApp:
         if not self.summaries_enabled:
             raise DomainError("resúmenes desactivados: defina WIKI_SUMMARY_MODEL")
         assert self.summary_index and self.summary_model and self.summary_config
+        if self._is_withheld(workspace_id, doc_id):
+            raise DomainError(
+                f"{doc_id} es confidencial y el LLM es de la nube: no se le envía (ADR-033)"
+            )
         try:
             return await summarize_document(
                 workspace_id,

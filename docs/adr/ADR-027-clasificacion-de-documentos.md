@@ -1,6 +1,6 @@
-# ADR-027 — Clasificación de documentos (registro y filtro; aplicación pendiente)
+# ADR-027 — Clasificación de documentos (registro y filtro; aplicación en el chat: ADR-033)
 
-- **Estado:** aceptada (la forma de aplicarla queda **pendiente**)
+- **Estado:** aceptada. La aplicación en el chat quedó resuelta en ADR-033 (opción (a)).
 - **Fecha:** 2026-10-27
 - **Contexto:** guía §10, "Preservar permisos y clasificación de los documentos originales". No había ningún
   campo de acceso en el modelo.
@@ -23,7 +23,7 @@
 4. **Fuera de alcance: los permisos del sistema de archivos.** La API recibe bytes sin propietario ni modo, y
    copiar permisos POSIX de la máquina del usuario no tendría significado en el servidor.
 
-## Decisión pendiente (requiere aprobación)
+## Decisión pendiente → resuelta en ADR-033
 
 Cómo **aplicar** la clasificación en el chat. Opciones:
 

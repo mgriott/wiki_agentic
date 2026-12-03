@@ -28,7 +28,11 @@
 | [ADR-022](ADR-022-ediciones-desde-obsidian.md) | Ediciones manuales desde Obsidian (detección por hash, sin watcher) | aceptada |
 | [ADR-025](ADR-025-busqueda-previa-del-chat.md) | Búsqueda previa del chat (prefetch) y abstención no literal | aceptada |
 | [ADR-026](ADR-026-conversion-nativa-de-formatos-de-texto.md) | Conversión nativa de formatos de texto (MD, TXT; CSV opcional) | aceptada |
-| [ADR-027](ADR-027-clasificacion-de-documentos.md) | Clasificación de documentos: registro y filtro (aplicación pendiente) | aceptada |
+| [ADR-027](ADR-027-clasificacion-de-documentos.md) | Clasificación de documentos: registro y filtro (aplicación en el chat: ADR-033) | aceptada |
 | [ADR-028](ADR-028-rerank-con-cross-encoder-onnx.md) | Rerank de la búsqueda con un cross-encoder multilingüe ONNX (mMiniLM, 10 candidatos) | aceptada |
 | [ADR-029](ADR-029-preguntas-sobre-el-tema-del-documento.md) | Preguntas sobre el tema del documento: dataset temas-v1 y respaldo por empate BM25 | aceptada |
 | [ADR-030](ADR-030-resumenes-jerarquicos-generados.md) | Fichas (resúmenes jerárquicos generados) para preguntas amplias; solo LLM local | aceptada |
+| [ADR-031](ADR-031-busqueda-hibrida-semantica.md) | Búsqueda híbrida: semántica por ventanas (e5-small ONNX) + BM25 con RRF, activa en .env | aceptada |
+| [ADR-032](ADR-032-cobertura-por-documento-nombrado.md) | Cobertura por documento nombrado: preguntas que comparan garantizan evidencia de cada documento | aceptada |
+| [ADR-033](ADR-033-clasificacion-en-el-chat.md) | Clasificación en el chat: confidential/restricted no llegan a un LLM en la nube | aceptada |
+| [ADR-034](ADR-034-decisiones-de-cierre-fase2.md) | Cierre de decisiones: reformulación de consultas descartada, chat v2 aplazado, fichas por el servidor | aceptada |

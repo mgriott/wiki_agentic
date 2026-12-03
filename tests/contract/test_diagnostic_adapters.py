@@ -77,10 +77,12 @@ OLLAMA = "http://ollama.test"
 GB = 1024**3
 
 
-def _ollama(params: str = "", loaded: list[dict[str, object]] | None = None) -> None:
-    respx.get(f"{OLLAMA}/api/tags").respond(json={"models": [{"name": "qwen3:8b", "size": 5 * GB}]})
-    respx.post(f"{OLLAMA}/api/show").respond(json={"parameters": params})
-    respx.get(f"{OLLAMA}/api/ps").respond(json={"models": loaded or []})
+def _ollama(
+    params: str = "", loaded: list[dict[str, object]] | None = None, base: str = OLLAMA
+) -> None:
+    respx.get(f"{base}/api/tags").respond(json={"models": [{"name": "qwen3:8b", "size": 5 * GB}]})
+    respx.post(f"{base}/api/show").respond(json={"parameters": params})
+    respx.get(f"{base}/api/ps").respond(json={"models": loaded or []})
 
 
 @respx.mock
@@ -102,8 +104,9 @@ def test_ollama_warns_when_model_does_not_fit_in_memory(monkeypatch: pytest.Monk
     from wiki_agentica.adapters.outbound.llm import diagnostics
 
     monkeypatch.setattr(diagnostics, "_available_memory", lambda: 4 * GB)
-    _ollama("num_ctx 16384")
-    result = check_llm("ollama", "qwen3:8b", base_url=f"{OLLAMA}/v1", num_ctx=16384)
+    local = "http://127.0.0.1:11434"  # la memoria solo cuenta si el servidor es este equipo
+    _ollama("num_ctx 16384", base=local)
+    result = check_llm("ollama", "qwen3:8b", base_url=f"{local}/v1", num_ctx=16384)
     assert result.status is CheckStatus.WARN
     assert "OOM" in result.detail and "ventana 16384" in result.detail
 

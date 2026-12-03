@@ -7,6 +7,7 @@ import pytest
 from tests.fakes.external import (
     FakeChatModelProvider,
     FakeConverter,
+    FakeEmbedder,
     FakeFormatDetector,
     FakeReferenceExtractor,
 )
@@ -28,6 +29,7 @@ from wiki_agentica.application import ports
 _clock: ports.Clock = FakeClock()
 _ids: ports.IdGenerator = SequentialIds()
 _converter: ports.DocumentConverter = FakeConverter()
+_embedder: ports.Embedder = FakeEmbedder()
 _reference: ports.ReferenceExtractor = FakeReferenceExtractor()
 _detector: ports.FormatDetector = FakeFormatDetector()
 _llm: ports.ChatModelProvider = FakeChatModelProvider()

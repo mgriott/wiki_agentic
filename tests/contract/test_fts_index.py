@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.fakes.external import FakeEmbedder
 from wiki_agentica.adapters.outbound.sqlite.connection import Database
 from wiki_agentica.adapters.outbound.sqlite.fts_index import MIGRATIONS, Fts5SearchIndex
-from wiki_agentica.application.ports import SearchIndex
+from wiki_agentica.application.ports import SearchIndex, VectorSearch
 from wiki_agentica.application.ports.search import IndexedDocument, SearchQuery
 from wiki_agentica.domain.models import Chunk, Locator
 from wiki_agentica.domain.states import Classification, LocatorKind, SourceFormat, Verification
@@ -336,3 +337,117 @@ def test_summaries_migration_from_v2(tmp_path: Path) -> None:
     Database(path, MIGRATIONS[:2]).close()
     idx = Fts5SearchIndex(Database(path, MIGRATIONS))
     assert idx.document_summaries("default", "DOC-000001") == []
+
+
+# ---------------------------------------------------------------- vectores (ADR-031)
+
+VEC_WS = "default"
+
+
+def _vector_index(tmp_path: Path, *, fail: bool = False) -> Fts5SearchIndex:
+    embedder = FakeEmbedder(synonyms={"ganancia": "margen", "utilidad": "margen"}, fail=fail)
+    idx = Fts5SearchIndex(Database(tmp_path / "vec.sqlite", MIGRATIONS), embedder=embedder)
+    idx.publish(
+        _doc("DOC-000001", "Informe anual", n=2),
+        [
+            _chunk("DOC-000001", 0, "El margen operativo fue del 18 por ciento."),
+            _chunk("DOC-000001", 1, "Las rutas de transporte cambiaron en marzo.", pages=(2,)),
+        ],
+    )
+    idx.publish(
+        _doc("DOC-000002", "Manual", n=1),
+        [_chunk("DOC-000002", 0, "El margen de error del instrumento es pequeño.")],
+    )
+    return idx
+
+
+def _count(idx: Fts5SearchIndex) -> int:
+    with idx.db.read() as conn:
+        return int(conn.execute("SELECT COUNT(*) FROM chunk_vectors").fetchone()[0])
+
+
+def test_publish_stores_one_vector_per_chunk(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path)
+    assert isinstance(idx, VectorSearch)
+    assert _count(idx) == 3
+    assert idx.missing_vectors(VEC_WS) == 0
+
+
+def test_semantic_search_finds_what_bm25_cannot(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path)
+    query = SearchQuery(VEC_WS, "ganancia operativa", top_k=3)
+    assert idx.search(query) == []  # BM25: ninguna palabra coincide
+    (vector,) = idx.embedder.embed_queries([query.text])  # type: ignore[union-attr]
+    hits = idx.search_vectors(query, vector)
+    assert hits[0].chunk_id.startswith("DOC-000001") and hits[0].snippet.startswith("El margen")
+    assert hits[0].score > hits[-1].score and hits[0].locator.pages == (1,)
+
+
+def test_vector_search_applies_the_same_filters(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path)
+    (vector,) = idx.embedder.embed_queries(["margen"])  # type: ignore[union-attr]
+    only = idx.search_vectors(SearchQuery(VEC_WS, "margen", doc_ids=("DOC-000002",)), vector)
+    assert {h.doc_id for h in only} == {"DOC-000002"}
+    assert idx.search_vectors(SearchQuery("otro-ws", "margen"), vector) == []
+    future = SearchQuery(VEC_WS, "margen", published_after=NOW + timedelta(days=1))
+    assert idx.search_vectors(future, vector) == []
+
+
+def test_republish_replaces_and_remove_deletes_vectors(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path)
+    idx.publish(
+        _doc("DOC-000001", "Informe anual", version=2, n=1),
+        [_chunk("DOC-000001", 0, "Texto nuevo de la versión dos.", version=2)],
+    )
+    assert _count(idx) == 2
+    idx.remove(VEC_WS, "DOC-000001")
+    assert _count(idx) == 1
+
+
+def test_embedder_failure_publishes_without_vectors(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path, fail=True)
+    assert _count(idx) == 0
+    assert idx.count_documents(VEC_WS) == 2  # la publicación no se cae
+    assert idx.search(SearchQuery(VEC_WS, "margen"))  # y BM25 sigue funcionando
+    assert idx.missing_vectors(VEC_WS) == 3  # reindex los completará
+
+
+def test_other_model_vectors_count_as_missing(tmp_path: Path) -> None:
+    idx = _vector_index(tmp_path)
+    idx.embedder = FakeEmbedder(name="otro-modelo")
+    assert idx.missing_vectors(VEC_WS) == 3
+    (vector,) = idx.embedder.embed_queries(["margen"])
+    assert idx.search_vectors(SearchQuery(VEC_WS, "margen"), vector) == []
+
+
+def test_index_without_embedder_is_unchanged(index: Fts5SearchIndex) -> None:
+    (vector,) = FakeEmbedder().embed_queries(["margen"])
+    assert index.search_vectors(SearchQuery(VEC_WS, "margen"), vector) == []
+    assert index.missing_vectors(VEC_WS) == 0
+    assert _count(index) == 0
+
+
+def test_long_chunks_get_several_windows_and_the_best_one_is_the_snippet(tmp_path: Path) -> None:
+    filler = "El texto habla de rutas, costos y calendarios de entrega. " * 12
+    content = filler + "La ganancia operativa fue del dieciocho por ciento. " + filler
+    embedder = FakeEmbedder(synonyms={"ganancia": "margen", "utilidad": "margen"})
+    idx = Fts5SearchIndex(
+        Database(tmp_path / "w.sqlite", MIGRATIONS), embedder=embedder, window_chars=300
+    )
+    idx.publish(_doc("DOC-000001", "Informe", n=2), [_chunk("DOC-000001", 0, content)])
+    idx.publish(_doc("DOC-000002", "Otro", n=1), [_chunk("DOC-000002", 0, filler)])
+    assert _count(idx) > 3  # varias ventanas por fragmento
+    (vector,) = embedder.embed_queries(["utilidad operativa"])
+    hits = idx.search_vectors(SearchQuery(VEC_WS, "utilidad operativa", top_k=5), vector)
+    assert [h.chunk_id for h in hits].count("DOC-000001@v1#c0000") == 1  # un fragmento, una vez
+    assert hits[0].doc_id == "DOC-000001" and "ganancia" in hits[0].snippet
+    assert idx.missing_vectors(VEC_WS) == 0
+
+
+def test_changing_the_window_size_invalidates_old_vectors(tmp_path: Path) -> None:
+    db = Database(tmp_path / "w2.sqlite", MIGRATIONS)
+    idx = Fts5SearchIndex(db, embedder=FakeEmbedder(), window_chars=300)
+    idx.publish(_doc("DOC-000001", "I", n=1), [_chunk("DOC-000001", 0, "Texto del margen. " * 40)])
+    assert idx.missing_vectors(VEC_WS) == 0
+    other = Fts5SearchIndex(db, embedder=FakeEmbedder(), window_chars=600)
+    assert other.missing_vectors(VEC_WS) == 1  # hay que correr wiki reindex

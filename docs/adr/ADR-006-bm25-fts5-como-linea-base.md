@@ -14,3 +14,5 @@ Principio 6; evidencia de Agentic-R sobre utilidad ≠ similitud.
 ## Alternativa descartada
 
 Vector store desde el inicio.
+
+**Seguimiento:** los vectores/híbrido se implementaron y midieron en [ADR-031](ADR-031-busqueda-hibrida-semantica.md).

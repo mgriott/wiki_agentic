@@ -112,6 +112,32 @@ class Reranker(Protocol):
 
 
 @runtime_checkable
+class Embedder(Protocol):
+    """Vectoriza texto para la búsqueda semántica (F2-E8, ADR-031). Vectores normalizados (L2)."""
+
+    name: str  # modelo, para la telemetría y para saber qué vectores hay que recalcular
+    dim: int
+
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+@runtime_checkable
+class VectorSearch(Protocol):
+    """Búsqueda por similitud sobre los vectores guardados junto a los fragmentos."""
+
+    def search_vectors(self, query: SearchQuery, vector: Sequence[float]) -> list[SearchHit]:
+        """Los ``query.top_k`` fragmentos más cercanos (``score`` = coseno), con los mismos
+        filtros que ``SearchIndex.search``. Sin vectores guardados devuelve ``[]``."""
+        ...
+
+    def missing_vectors(self, workspace_id: str) -> int:
+        """Fragmentos publicados sin vector del modelo actual (``wiki reindex`` los completa)."""
+        ...
+
+
+@runtime_checkable
 class RelationStore(Protocol):
     def replace_for(
         self, workspace_id: str, src_doc: str, relations: Sequence[Relation]

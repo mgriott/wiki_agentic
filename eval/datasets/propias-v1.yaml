@@ -1,0 +1,153 @@
+# Dataset propias v1 (2026-12-02): preguntas redactadas por Claude POR ENCARGO del usuario ("responde tú las
+# preguntas, tienes el contexto"). Se escribieron leyendo los documentos, ANTES de probarlas contra el
+# sistema, con voz de persona: coloquiales, algunas sin tildes ni signos, de metadatos, de cifras, entre
+# documentos y sin respuesta. Las citas son textuales y se verifican contra el corpus (`wiki eval` informa
+# las que no resuelven).
+# Limitación honesta: las escribió la misma sesión que diseñó el sistema, así que NO son independientes
+# como lo serían las del usuario. Para una medida realmente sin sesgo, el usuario puede añadir las suyas
+# aquí mismo (`id: uNN`). Las preguntas dependen de los 4 documentos de ejemplo del corpus actual; el
+# sistema no puede ajustarse a ellos: cuando el corpus cambie, se reescribe el dataset, no el sistema.
+# Medir:  uv run wiki eval eval/datasets/propias-v1.yaml --delivery
+#         uv run wiki eval eval/datasets/propias-v1.yaml --answers --no-judge   (usa el LLM del servidor)
+# Documentos: DOC-000001 El Rapto · DOC-000002 Informe anual · DOC-000003 El Quinto Sello ·
+#             DOC-000004 El Futuro Hogar del Novio Celestial y la Novia Terrenal
+- id: u01
+  question: "cuantos empleados tiene la empresa"
+  type: numeric_table
+  answer_points: ["3400 empleados"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "una plantilla de 3400 empleados", grade: 2}
+- id: u02
+  question: "¿Cuánto piensan invertir en tecnología el año que viene?"
+  type: numeric_table
+  answer_points: ["75 millones"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "inversión tecnológica de 75 millones", grade: 2}
+- id: u03
+  question: "¿Cuánto esperan bajar los gastos de logística?"
+  type: numeric_table
+  answer_points: ["12 por ciento"]
+  evidence:
+    - {doc_id: DOC-000002, quote: "reducción de costes logísticos estimada en 12 por ciento", grade: 2}
+- id: u04
+  question: "¿Cuál fue la utilidad neta del 2023?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: el informe solo da facturación, margen y plantilla de 2024"]
+  evidence: []
+- id: u05
+  question: "¿Qué hizo Dios con la Palabra y con los hombres en cada época?"
+  type: paraphrase
+  answer_points: ["asignó Su Palabra para cada edad", "preordenó un hombre para cumplirla"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "preordenó hombres para dicha edad", grade: 2}
+- id: u06
+  question: "la palabra rapto sale en la biblia?"
+  type: single_fact
+  answer_points: ["no, ni siquiera es usada en la Biblia", "la Biblia dice arrebatados"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "La palabra Rapto, ni siquiera es usada en la Biblia", grade: 2}
+- id: u07
+  question: "¿Quién distribuye la traducción al castellano de El Rapto y desde cuándo?"
+  type: single_fact
+  answer_points: ["publicada en 2003", "distribuida gratis por Grabaciones La Voz De Dios"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Esta traducción al castellano fue publicada en 2003", grade: 2}
+- id: u08
+  question: "que paso con Abraham e Isaac cuando Jesus paso por el paraiso"
+  type: single_fact
+  answer_points: ["Jesús los trajo", "entraron a la ciudad y aparecieron a muchos"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "trajo a Abraham, Isaac y todos aquellos", grade: 2}
+- id: u09
+  question: "¿Por medio de quién llega la Palabra de Dios según el predicador del Quinto Sello?"
+  type: single_fact
+  answer_points: ["por el profeta"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "tiene que ser traída por el profeta", grade: 2}
+- id: u10
+  question: "¿Cuándo y dónde se predicaron los mensajes de los Siete Sellos?"
+  type: single_fact
+  answer_points: ["del 17 al 24 de marzo de 1963", "Tabernáculo Branham, Jeffersonville, Indiana"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "predicados del 17 de marzo al 24 de marzo de 1963, en el Tabernáculo Branham en Jeffersonville, Indiana", grade: 2}
+- id: u11
+  question: "¿Qué dice la oración sobre la puerta de la misericordia?"
+  type: single_fact
+  answer_points: ["está comenzando a cerrarse"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "la puerta de la misericordia está comenzando a cerrarse", grade: 2}
+- id: u12
+  question: "¿Qué mandato recibieron Adán y Noé respecto a la tierra?"
+  type: multi_part
+  answer_points: ["multiplicarse y llenar la tierra"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "multiplicarse y llenar la tierra", grade: 2}
+- id: u13
+  question: "que paso en Tucson cuando se abrieron los sellos"
+  type: single_fact
+  answer_points: ["estremeció la región de los alrededores", "causó comentarios"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "cuando El abrió los seis Sellos, que estremeció la región de los alrededores", grade: 2}
+- id: u14
+  question: "¿Qué le pasa al mar cuando la tierra recibe su bautismo de fuego?"
+  type: single_fact
+  answer_points: ["explota, ya no existía más (Apocalipsis 21)"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "el mar ya no existía más", grade: 2}
+- id: u15
+  question: "¿Por qué Jesús no aceptó el reino que Satanás quería regalarle?"
+  type: paraphrase
+  answer_points: ["tenía que ser comprado", "si lo aceptaba como obsequio Satanás aún tendría derecho sobre él"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "tenía que ser comprado", grade: 2}
+- id: u16
+  question: "¿Qué mensaje asocia el predicador con Lutero, con Wesley y con los pentecostales?"
+  type: multi_part
+  answer_points: ["Lutero: justificación", "Wesley: santificación", "pentecostal: bautismo del Espíritu Santo"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Martín Lutero, justificación; Juan Wesley, santificación; el pentecostal, el bautismo del Espíritu Santo", grade: 2}
+- id: u17
+  question: "¿De qué era figura Noé en el arca?"
+  type: single_fact
+  answer_points: ["de los llevados al otro lado", "con el pecado todavía adentro"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Noé era un tipo de aquellos llevados al otro lado", grade: 2}
+- id: u18
+  question: "¿Cómo es la ciudad celestial que describe al final?"
+  type: single_fact
+  answer_points: ["el Cordero es la Lumbrera", "mil quinientas millas cuadradas, construida en cuadro"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "mil quinientas millas cuadradas, ella estará allí, y la Ciudad construida en cuadro", grade: 2}
+- id: u19
+  question: "¿Qué dicen El Quinto Sello y El Futuro Hogar Del Novio Celestial sobre Abraham?"
+  type: cross_doc
+  answer_points: ["El Quinto Sello: Jesús trajo a Abraham, Isaac y los demás del paraíso", "El Futuro Hogar: Abraham compró la sepultura con siclos de plata ante el pueblo"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "trajo a Abraham, Isaac y todos aquellos", grade: 2}
+    - {doc_id: DOC-000004, quote: "lo compró con cierta cantidad de siclos de plata", grade: 2}
+- id: u20
+  question: "¿Cómo aparece la Novia en El Quinto Sello y en El Futuro Hogar Del Novio Celestial?"
+  type: cross_doc
+  answer_points: ["El Quinto Sello: la Novia no estaba bajo el yugo de los mártires", "El Futuro Hogar: cita a Salomón, esta muchacha, la Novia"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "la Novia, no estaban bajo yugo de los mártires", grade: 2}
+    - {doc_id: DOC-000004, quote: "esta muchacha, la Novia", grade: 2}
+- id: u21
+  question: "¿Qué dicen los documentos sobre inteligencia artificial?"
+  type: unanswerable
+  answer_points: ["EVIDENCIA INSUFICIENTE: el corpus no trata de ese tema"]
+  evidence: []
+# --- Preguntas reales del usuario (pegadas del chat, 2026-12-02): acotan a un documento con su nombre corto
+- id: u22
+  question: "cual es el orden de eventos luego del rapto ? en futuro hogar"
+  type: multi_part
+  answer_points: ["un grupito pequeño, como Enoc, será llevado arriba", "el resto de la simiente de la mujer será cazado y dará su vida por su testimonio", "una gran mañana, al comienzo del Milenio, empieza la Luna de Miel", "al final de los mil años, un Juicio"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Sólo un grupito pequeño, como Enoc, será llevado arriba", grade: 2}
+    - {doc_id: DOC-000004, quote: "van a ser tres días y medio", grade: 1}
+- id: u23
+  question: "en futuro hogar que es el octavo dia"
+  type: single_fact
+  answer_points: ["después del Milenio, la Santa Convocación", "habla de la Eternidad, regresa al primer día"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "habla de la Eternidad, a medida gira alrededor sin lugar dónde detenerse", grade: 2}

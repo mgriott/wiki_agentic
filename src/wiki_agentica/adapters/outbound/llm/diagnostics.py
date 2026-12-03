@@ -11,6 +11,7 @@ import importlib.util
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
@@ -119,8 +120,12 @@ def _probe_ollama(
             "(PARAMETER num_ctx) o con OLLAMA_CONTEXT_LENGTH"
         )
 
-    available = _available_memory()
+    # La memoria de ESTE equipo solo importa si el modelo corre aquí (un servidor remoto, la suya).
+    local = _is_local_host(root)
+    available = _available_memory() if local else None
     size = int(pulled[_canonical(model)].get("size", 0))
+    if not local:
+        notes.append("servidor remoto: memoria no comprobada")
     if running is None and available is not None and size * _KV_MARGIN > available:
         warnings.append(
             f"no cabe en memoria: necesita ≈{size * _KV_MARGIN / _GB:.1f} GB y hay "
@@ -131,6 +136,12 @@ def _probe_ollama(
         notes.append("cargado")
     detail = "; ".join([*notes, *warnings]) or "responde y el modelo está descargado"
     return (CheckStatus.WARN if warnings else CheckStatus.OK), detail
+
+
+def _is_local_host(url: str) -> bool:
+    """``True`` si la URL apunta a este mismo equipo (loopback)."""
+    host = (urlparse(url).hostname or "").lower()
+    return host in {"localhost", "0.0.0.0", "::1"} or host.startswith("127.")
 
 
 def _canonical(name: str) -> str:

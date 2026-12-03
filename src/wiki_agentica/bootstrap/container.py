@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
@@ -17,6 +17,8 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from wiki_agentica.adapters.inbound.http.context import HttpContext
 from wiki_agentica.adapters.outbound.docling_serve.client import DoclingServeConverter
 from wiki_agentica.adapters.outbound.docling_serve.diagnostics import check_docling
+from wiki_agentica.adapters.outbound.embeddings.diagnostics import check_embedder
+from wiki_agentica.adapters.outbound.embeddings.onnx_embedder import OnnxEmbedder
 from wiki_agentica.adapters.outbound.events.bus import InProcessEventBus
 from wiki_agentica.adapters.outbound.extractors.diagnostics import check_poppler
 from wiki_agentica.adapters.outbound.extractors.reference import CompositeReferenceExtractor
@@ -54,20 +56,28 @@ from wiki_agentica.application.ports import (
     Clock,
     ConversionOptions,
     DocumentConverter,
+    Embedder,
     IdGenerator,
     Reranker,
     SearchIndex,
+    VectorSearch,
 )
 from wiki_agentica.application.ports.telemetry import NullTelemetry
 from wiki_agentica.application.services import WikiApp
+from wiki_agentica.application.use_cases.hybrid import HybridSearchIndex
 from wiki_agentica.application.use_cases.rerank import RerankingSearchIndex
 from wiki_agentica.application.use_cases.summaries import SummaryConfig
 from wiki_agentica.bootstrap.settings import Settings
 from wiki_agentica.domain.fidelity import FidelityThresholds
 from wiki_agentica.domain.models import Workspace
 from wiki_agentica.domain.policies import FormatPolicy, PublicationPolicy
+from wiki_agentica.domain.states import WITHHELD_FROM_CLOUD, Classification
 
 log = structlog.get_logger(__name__)
+
+
+# Proveedores que no son del usuario: ahí no se envían documentos confidenciales (ADR-033).
+CLOUD_PROVIDERS = frozenset({"groq", "anthropic", "openai", "azure_openai"})
 
 
 @dataclass
@@ -77,6 +87,7 @@ class Container:
     ids: IdGenerator = field(default_factory=UlidGenerator)
     events: InProcessEventBus = field(default_factory=InProcessEventBus)
     _reranker: Reranker | None = field(default=None, init=False, repr=False)
+    _embedder: Embedder | None = field(default=None, init=False, repr=False)
 
     # -------------------------------------------------------------- piezas
 
@@ -130,6 +141,11 @@ class Container:
             log.warning("llm.unavailable", provider=s.llm_provider, error=str(exc))
             return None
 
+    def withheld(self) -> frozenset[Classification]:
+        """Clasificaciones que el LLM configurado no puede recibir (ADR-033): las de documentos
+        confidential/restricted si el proveedor es de la nube; con Ollama o sin LLM, ninguna."""
+        return WITHHELD_FROM_CLOUD if self.settings.llm_provider in CLOUD_PROVIDERS else frozenset()
+
     def summary_model(self) -> BaseChatModel | None:
         """Modelo que genera los resúmenes (ADR-030), o ``None`` si no está configurado."""
         s = self.settings
@@ -157,7 +173,21 @@ class Container:
     def index(self) -> fts_index.Fts5SearchIndex:
         db = Database(self.settings.index_db, fts_index.MIGRATIONS)
         expander = build_expander(self.settings.query_expansion)
-        return fts_index.Fts5SearchIndex(db, self.settings.bm25_weights, expander)
+        return fts_index.Fts5SearchIndex(
+            db,
+            self.settings.bm25_weights,
+            expander,
+            embedder=self.embedder(),
+            window_chars=self.settings.embed_window_chars,
+        )
+
+    def embedder(self) -> Embedder | None:
+        s = self.settings
+        if s.search_mode != "hybrid":
+            return None
+        if self._embedder is None:  # un solo modelo cargado por proceso
+            self._embedder = OnnxEmbedder(s.embed_model, s.embed_onnx_file)
+        return self._embedder
 
     def reranker(self) -> Reranker | None:
         s = self.settings
@@ -172,10 +202,22 @@ class Container:
     def query_index(self, index: SearchIndex) -> SearchIndex:
         """Índice del camino de consulta: con rerank si está activo (ADR-028). La ingesta y las
         relaciones usan siempre el índice sin decorar."""
+        s = self.settings
+        query_index: SearchIndex = index
+        embedder = self.embedder()
+        if embedder is not None and isinstance(index, VectorSearch):  # semántica + BM25 (ADR-031)
+            query_index = HybridSearchIndex(
+                index,
+                index,
+                embedder,
+                candidates=s.hybrid_candidates,
+                weights=s.hybrid_weights,
+                rrf_k=s.rrf_k,
+            )
         reranker = self.reranker()
         if reranker is None:
-            return index
-        return RerankingSearchIndex(index, reranker, self.settings.rerank_candidates)
+            return query_index
+        return RerankingSearchIndex(query_index, reranker, s.rerank_candidates)
 
     def retrieval_config(self) -> dict[str, Any]:
         s = self.settings
@@ -186,7 +228,17 @@ class Container:
             "bm25_weights": list(s.bm25_weights),
             "chunk_max_chars": s.chunk_max_chars,
             "rerank": s.rerank,
+            "search_mode": s.search_mode,
         }
+        if s.search_mode == "hybrid":
+            config |= {
+                "embed_model": s.embed_model,
+                "embed_onnx_file": s.embed_onnx_file,
+                "embed_window_chars": s.embed_window_chars,
+                "hybrid_candidates": s.hybrid_candidates,
+                "hybrid_weights": list(s.hybrid_weights),
+                "rrf_k": s.rrf_k,
+            }
         if s.rerank != "none":
             config |= {
                 "rerank_model": s.rerank_model,
@@ -246,7 +298,7 @@ class Container:
                     reranker=self.reranker(),
                 )
                 chat_deps = ChatDeps(
-                    query=query,
+                    query=replace(query, withheld=self.withheld()),  # solo el chat (ADR-033)
                     model=model,
                     max_steps=self.settings.agent_max_steps,
                     max_tool_chars=self.settings.agent_max_tool_chars,
@@ -277,6 +329,7 @@ class Container:
                     retrieval_config=self.retrieval_config(),
                     search_index=search_index,
                     summary_index=index,
+                    withheld=self.withheld(),
                     summary_model=self.summary_model(),
                     summary_config=SummaryConfig(
                         self.settings.summary_model,
@@ -362,6 +415,7 @@ class Container:
                 s.llm_num_ctx,
             ),
             *([partial(check_reranker, reranker)] if (reranker := self.reranker()) else []),
+            *([partial(check_embedder, embedder)] if (embedder := self.embedder()) else []),
         ]
 
     def run_health(self) -> list[CheckResult]:

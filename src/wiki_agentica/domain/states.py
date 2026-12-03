@@ -170,12 +170,16 @@ class SourceFormat(StrEnum):
 
 class Classification(StrEnum):
     """Clasificación de acceso del documento (guía §10, ADR-027). Se registra y se filtra; cómo
-    se aplica (p. ej. no enviar ``confidential`` a un LLM en la nube) es una decisión pendiente."""
+    se aplica en el chat lo fija ADR-033 (sin LLM en la nube para confidential/restricted)."""
 
     PUBLIC = "public"
     INTERNAL = "internal"
     CONFIDENTIAL = "confidential"
     RESTRICTED = "restricted"
+
+
+# Clasificaciones que no deben llegar a un LLM en la nube (ADR-033).
+WITHHELD_FROM_CLOUD = frozenset({Classification.CONFIDENTIAL, Classification.RESTRICTED})
 
 
 DEFAULT_CLASSIFICATION = Classification.INTERNAL

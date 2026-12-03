@@ -6,6 +6,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from wiki_agentica.domain.identifiers import parse_chunk_id
+
 
 def most_cited(summary: Mapping[str, Any]) -> list[str]:
     """Fragmentos que cita un resumen, del más citado al menos (a igual cuenta, por aparición)."""
@@ -29,3 +31,18 @@ def plan_reads(
     specific = next((s for s in summaries if s.get("level") != "document"), summaries[0])
     extra = [c for c in most_cited(specific) if c not in reads][:n_extra]
     return reads, extra
+
+
+def balance(ranked: Sequence[str], docs: Sequence[str]) -> list[str]:
+    """Reparte el ranking por turnos entre los documentos nombrados (``docs``, en orden): el mejor
+    de cada uno, luego el segundo de cada uno… Lo que no es de esos documentos queda al final. Así
+    las pocas lecturas del prefetch cubren cada documento de una pregunta que los compara."""
+    by_doc: dict[str, list[str]] = {d: [] for d in docs}
+    rest: list[str] = []
+    for chunk_id in dict.fromkeys(ranked):
+        doc = parse_chunk_id(chunk_id).doc_id
+        by_doc.get(doc, rest).append(chunk_id)
+    out: list[str] = []
+    for turn in range(max((len(v) for v in by_doc.values()), default=0)):
+        out += [v[turn] for v in by_doc.values() if turn < len(v)]
+    return [*out, *rest]

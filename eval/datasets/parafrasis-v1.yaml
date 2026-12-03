@@ -1,0 +1,119 @@
+# Dataset parafrasis v1 (2026-12-02): preguntas que NO copian las palabras del pasaje (como pregunta una
+# persona real). base-v1 repite el vocabulario del texto y favorece a BM25; este dataset mide lo que la
+# búsqueda semántica debería aportar (ADR-031). Los pasajes se muestrearon al azar del corpus (semilla 31)
+# y la pregunta se escribió después, sin reutilizar sus palabras de contenido. Evidencia por cita textual.
+# Limitación: no incluye preguntas entre documentos.
+- id: p01
+  question: "¿Qué se celebraba tradicionalmente cuando sonaba el último de los tres llamados, y a quién convocaba?"
+  type: paraphrase
+  answer_points: ["llama a la gente a la fiesta", "es la cena de la Novia con el Cordero en el cielo"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "es llamando la gente a la fiesta", grade: 2}
+- id: p02
+  question: "¿Qué consejo da el predicador a quien quiere ayudar a Dios por iniciativa propia, usando como ejemplo a un rey antiguo?"
+  type: paraphrase
+  answer_points: ["no intentar hacerle un favor a Dios", "esperar el tiempo de Dios y a Su manera"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "No trate Ud. de hacerle un favor a Dios", grade: 2}
+- id: p03
+  question: "¿Qué teoría sostuvo un teólogo reconocido, según un periódico, sobre la muerte de Cristo en la cruz?"
+  type: paraphrase
+  answer_points: ["que fue fingida", "que Jesús se la causó intencionalmente con una hierba"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Jesús simplemente se causó eso intencionalmente", grade: 2}
+- id: p04
+  question: "¿Qué anécdota de aves de corral se usa para explicar cómo los creyentes podrán convivir sin barreras?"
+  type: paraphrase
+  answer_points: ["al subir el agua, los patos flotaron y salieron del corral"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "simplemente hizo flotar los patos", grade: 2}
+- id: p05
+  question: "¿Qué comparación con conducir por la calle se usa para decir que debe existir una norma antes de condenar?"
+  type: paraphrase
+  answer_points: ["no pueden arrestar a alguien por exceso de velocidad si no hay un límite establecido"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "decir que voy a treinta millas por hora en una zona de veinte millas por hora", grade: 2}
+- id: p06
+  question: "¿Qué comentó un hermano sobre la comida demasiado condimentada que sirvieron después de la cena?"
+  type: paraphrase
+  answer_points: ["que quien la preparó debía ser español o mexicano"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "ese hombre debe ser un español o algo, o un mexicano", grade: 2}
+- id: p07
+  question: "¿Qué ejemplo de un animal oscuro que se alimenta de hierba usa para decir que no puede explicar ciertos misterios?"
+  type: paraphrase
+  answer_points: ["la vaca negra come pasto verde y da leche blanca"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "la vaca negra puede comer pasto verde, y dar leche blanca", grade: 2}
+- id: p08
+  question: "¿Cómo se imaginaba el predicador que sería reencontrarse con un amigo fallecido, y qué no podría hacer?"
+  type: paraphrase
+  answer_points: ["como una nube blanca", "querría darle la mano pero no tendría mano"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Desearía estrecharle la mano, pero no tendría mano", grade: 2}
+- id: p09
+  question: "¿Quién ayudaba al apóstol desterrado en una isla mientras se reunían las cartas sagradas?"
+  type: paraphrase
+  answer_points: ["Policarpo"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Y Policarpo le estaba ayudando a traducirla", grade: 2}
+- id: p10
+  question: "¿De qué sirven, según el predicador, los cuatro libros que narran la vida de Jesús?"
+  type: paraphrase
+  answer_points: ["son la protección del Espíritu Santo"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Los cuatro Evangelios son la protección del Espíritu Santo", grade: 2}
+- id: p11
+  question: "¿Qué dictaminó el doctor tras examinar a la menor que había tenido cáncer en la sangre?"
+  type: paraphrase
+  answer_points: ["que no había rastro de la enfermedad"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Aquí no hay ni seña de leucemia que podemos hallar en la niña", grade: 2}
+- id: p12
+  question: "¿Las almas de los mártires bajo el altar estaban dormidas o conscientes?"
+  type: paraphrase
+  answer_points: ["estaban plenamente despiertas y podían hablar y oír"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "No estaban inconscientes, dormidos en la tumba", grade: 2}
+- id: p13
+  question: "¿Cuándo se instaurará el gobierno terrenal para el pueblo hebreo?"
+  type: paraphrase
+  answer_points: ["en el Milenio"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "El reino de aquí en la tierra será establecido en el Milenio", grade: 2}
+- id: p14
+  question: "¿Qué opinión de un maestro famoso sobre cierto libro del Nuevo Testamento inquietó al predicador durante años?"
+  type: paraphrase
+  answer_points: ["que Hechos de los Apóstoles fue solamente el andamio"]
+  evidence:
+    - {doc_id: DOC-000003, quote: "Los Hechos de los Apóstoles fue solamente el andamio", grade: 2}
+- id: p15
+  question: "¿Qué hereda una persona de su progenitor según el razonamiento sobre Adán y el nuevo nacimiento?"
+  type: paraphrase
+  answer_points: ["la naturaleza de su padre"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Y Uds. sólo reciben la naturaleza de su padre", grade: 2}
+- id: p16
+  question: "¿Dónde afirma el predicador que los creyentes ya están colocados en el presente?"
+  type: paraphrase
+  answer_points: ["sentados en Cristo Jesús, por el bautismo del Espíritu Santo"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Estamos ahora sentados en Cristo Jesús", grade: 2}
+- id: p17
+  question: "¿Cómo recuperó el Salvador a su pueblo del adversario que pretendía quedárselo?"
+  type: paraphrase
+  answer_points: ["lo compró con Su sangre derramada y lo devolvió a su dueño legítimo"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "la compra por medio de Su Sangre derramada y la trae de nuevo a su dueño legítimo", grade: 2}
+- id: p18
+  question: "¿Qué gesto pide el predicador a quien no se sienta listo, para que oren por él?"
+  type: paraphrase
+  answer_points: ["levantar la mano"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "simplemente levante su mano", grade: 2}
+- id: p19
+  question: "¿Qué salmo de confianza ante enemigos y ejércitos se recita en el sermón?"
+  type: paraphrase
+  answer_points: ["Jehová es mi luz y mi salvación; aunque un ejército acampe contra mí no temerá mi corazón"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Aunque un ejército acampe contra mí, no temerá mi corazón", grade: 2}

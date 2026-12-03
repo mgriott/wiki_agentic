@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import re
+import zlib
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -96,6 +99,41 @@ class FakeChatModelProvider:
 
     def get_model(self) -> BaseChatModel | None:
         return self._model
+
+
+class FakeEmbedder:
+    """Bolsa de palabras con hash a 64 dimensiones. ``synonyms`` mapea una palabra a otra para
+    simular que el modelo las considera cercanas (lo que BM25 no ve). Puede fallar a pedido."""
+
+    dim = 64
+
+    def __init__(
+        self, *, synonyms: dict[str, str] | None = None, fail: bool = False, name: str = "fake-e5"
+    ) -> None:
+        self.name = name
+        self.fail = fail
+        self.synonyms = synonyms or {}
+        self.calls = 0
+
+    def _vector(self, text: str) -> list[float]:
+        counts = [0.0] * self.dim
+        for word in re.findall(r"\w{4,}", text.lower()):
+            word = self.synonyms.get(word, word)
+            counts[zlib.crc32(word.encode()) % self.dim] += 1.0
+        norm = math.sqrt(sum(c * c for c in counts)) or 1.0
+        return [c / norm for c in counts]
+
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        return self._embed(texts)
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        return self._embed(texts)
+
+    def _embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("modelo no disponible")
+        return [self._vector(t) for t in texts]
 
 
 class FakeReranker:

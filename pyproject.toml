@@ -109,6 +109,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "docling_live: requiere un Docling Serve real (WIKI_DOCLING_URL)",
     "rerank_live: requiere el extra rerank y el modelo ONNX en el caché de Hugging Face",
+    "embed_live: requiere el extra rerank y el modelo de embeddings en el caché de Hugging Face",
 ]
 
 # ---------------------------------------------------------------- reglas hexagonales (§9.2)

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from wiki_agentica.application.chat.prefetch import plan_reads
+from wiki_agentica.application.chat.prefetch import balance, plan_reads
 from wiki_agentica.application.chat.query import QueryService
 from wiki_agentica.application.use_cases.evaluation import EvalItem, GoldResolver
 from wiki_agentica.domain.evaluation import percentile
@@ -90,9 +90,16 @@ def evaluate_delivery(
         gold = [(e, resolver.resolve(e)) for e in item.evidence]
         started = time.perf_counter()
         hits = query.search_knowledge(workspace_id, item.question, search_k)
+        ranked = [h["chunk_id"] for h in hits]
+        named = query.named_documents(workspace_id, item.question)
+        if named:  # igual que el nodo: una búsqueda acotada por documento nombrado
+            for doc_id in named:
+                scoped = query.search_knowledge(workspace_id, item.question, 3, [doc_id])
+                ranked += [h["chunk_id"] for h in scoped]
+            ranked = balance(ranked, named)
         pack = query.orientation(workspace_id, item.question)
         summary = pack[0] if pack else None
-        to_read, extra = plan_reads([h["chunk_id"] for h in hits], pack, reads)
+        to_read, extra = plan_reads(ranked, pack, reads)
         latency = (time.perf_counter() - started) * 1000
         # igual que el nodo: lecturas BM25 con el fragmento siguiente; la del resumen, sola
         wanted = [c for r in to_read for c in _with_next(r)] + extra

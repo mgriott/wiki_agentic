@@ -32,6 +32,7 @@ QUESTION_TYPES = frozenset(
         "multi_section",
         "cross_doc",
         "document_topic",  # "¿qué es X?" con X = tema del documento (temas-v1)
+        "paraphrase",  # pregunta que no copia las palabras del pasaje (parafrasis-v1, ADR-031)
         "unanswerable",
     }
 )

@@ -20,3 +20,21 @@ def test_summaries_add_reads_without_displacing_bm25() -> None:
     assert plan_reads([B], [doc, passage], 1) == ([B], [C, A])
     assert plan_reads([A, B], [doc], 1) == ([A], [B])  # solo ficha del documento
     assert plan_reads([A, B], [], 2) == ([A, B], [])
+
+
+def test_balance_alternates_between_named_documents() -> None:
+    from wiki_agentica.application.chat.prefetch import balance
+
+    ranked = [
+        "DOC-000003@v1#c0001",
+        "DOC-000003@v1#c0002",
+        "DOC-000001@v1#c0009",
+        "DOC-000004@v1#c0004",
+        "DOC-000003@v1#c0001",  # repetido: se ignora
+    ]
+    assert balance(ranked, ["DOC-000001", "DOC-000003"]) == [
+        "DOC-000001@v1#c0009",
+        "DOC-000003@v1#c0001",
+        "DOC-000003@v1#c0002",
+        "DOC-000004@v1#c0004",  # no nombrado: al final
+    ]

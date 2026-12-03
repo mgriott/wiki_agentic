@@ -20,6 +20,7 @@ from wiki_agentica.application.ports.repositories import (
     WorkspaceRepository,
 )
 from wiki_agentica.application.ports.search import (
+    Embedder,
     IndexedDocument,
     RelationStore,
     Reranker,
@@ -27,6 +28,7 @@ from wiki_agentica.application.ports.search import (
     SearchQuery,
     SummaryHit,
     SummaryIndex,
+    VectorSearch,
 )
 from wiki_agentica.application.ports.storage import CorpusStore, MetadataStore
 from wiki_agentica.application.ports.system import Clock, IdGenerator
@@ -42,6 +44,7 @@ __all__ = [
     "DetectedFormat",
     "DocumentConverter",
     "DocumentRepository",
+    "Embedder",
     "EventPublisher",
     "FormatDetector",
     "IdGenerator",
@@ -58,5 +61,6 @@ __all__ = [
     "SummaryHit",
     "SummaryIndex",
     "TraceSink",
+    "VectorSearch",
     "WorkspaceRepository",
 ]

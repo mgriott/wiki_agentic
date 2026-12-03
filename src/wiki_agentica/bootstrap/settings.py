@@ -79,6 +79,16 @@ class Settings(BaseSettings):
     bm25_weights: tuple[float, float, float] = (2.0, 1.5, 1.0)
     # Expansión de consulta por raíz (F2-E7): none | truncate | snowball (requiere snowballstemmer)
     query_expansion: Literal["none", "truncate", "snowball"] = "snowball"
+    # Búsqueda semántica + BM25 fusionadas con RRF (F2-E8, ADR-031; extra `rerank`)
+    search_mode: Literal["bm25", "hybrid"] = "bm25"
+    embed_model: str = "Xenova/multilingual-e5-small"
+    embed_onnx_file: str = "onnx/model_quantized.onnx"
+    # Ventanas que se vectorizan por fragmento (0 = fragmento entero); 600 medido en ADR-031
+    embed_window_chars: int = Field(default=600, ge=0)
+    hybrid_candidates: int = Field(default=20, ge=2, le=100)
+    rrf_k: int = Field(default=60, ge=1)
+    # Pesos de la fusión: (semántica, BM25)
+    hybrid_weights: tuple[float, float] = (1.0, 1.0)
     # Rerank de candidatos BM25 con un cross-encoder ONNX (F2-E10, ADR-028; extra `rerank`)
     rerank: Literal["none", "onnx"] = "none"
     rerank_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"

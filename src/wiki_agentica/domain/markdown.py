@@ -135,6 +135,21 @@ def find_tables(markdown: str) -> list[TableBlock]:
 TITLE_HEADING_MAX_POSITION = 0.2
 
 
+def clean_title(title: str) -> str:
+    """Quita repeticiones: un PDF puede traer el título en varias líneas («EL FUTURO HOGAR… El
+    Futuro Hogar… EL FUTURO HOGAR…») y Docling las une en un solo encabezado. Si el texto es la
+    misma frase repetida (sin importar mayúsculas), queda una copia, de preferencia la que no está
+    toda en mayúsculas. Un título normal no cambia."""
+    words = collapse_whitespace(title).split(" ")
+    folded = [re.sub(r"\W+", "", w).casefold() for w in words]
+    for size in range(1, len(words) // 2 + 1):
+        if len(words) % size or folded != folded[:size] * (len(words) // size):
+            continue
+        copies = [" ".join(words[i : i + size]) for i in range(0, len(words), size)]
+        return next((c for c in copies if not c.isupper()), copies[0])
+    return " ".join(words)
+
+
 def extract_title(markdown: str, original_name: str) -> str:
     """Título del documento.
 
@@ -146,10 +161,10 @@ def extract_title(markdown: str, original_name: str) -> str:
     headings = [h for h in find_headings(markdown) if h.text]
     level1 = next((h for h in headings if h.level == 1), None)
     if level1 is not None:
-        return level1.text
+        return clean_title(level1.text)
     total_lines = max(markdown.count("\n"), 1)
     if headings and headings[0].line_no / total_lines <= TITLE_HEADING_MAX_POSITION:
-        return headings[0].text
+        return clean_title(headings[0].text)
     stem = original_name.rsplit("/", 1)[-1]
     stem = stem.rsplit(".", 1)[0] if "." in stem else stem
     return collapse_whitespace(re.sub(r"[_\-]+", " ", stem)) or "Sin título"

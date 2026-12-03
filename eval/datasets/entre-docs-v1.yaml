@@ -1,0 +1,42 @@
+# Dataset entre-docs v1 (2026-12-02): preguntas que NOMBRAN dos documentos y necesitan evidencia de cada
+# uno (ADR-032, cobertura por documento nombrado). base-v1 solo tiene una pregunta cross_doc (q36).
+# Las escribió Claude después de buscar un tema común en cada par; las citas son textuales y se
+# verifican contra el corpus (`wiki eval` informa las que no resuelven). Limitaciones: 5 preguntas, todas
+# sobre documentos de un mismo autor, escritas por la misma sesión que diseñó la función: es una prueba
+# de que la función hace lo que dice, NO una medida independiente. Las preguntas propias del usuario
+# (eval/datasets/propias-v1.yaml) son la evidencia sin sesgo.
+- id: x01
+  question: "¿Qué dicen El Rapto y El Quinto Sello sobre la Novia que vio Branham en visión?"
+  type: cross_doc
+  answer_points: ["El Rapto: un grupo de muchachitas santas marchando, vestidas correctamente", "El Quinto Sello: la Novia no estaba bajo el yugo de los mártires"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "ese grupo de muchachitas santas", grade: 2}
+    - {doc_id: DOC-000003, quote: "la Novia, no estaban bajo yugo de los mártires", grade: 2}
+- id: x02
+  question: "Compara El Rapto y El Quinto Sello: ¿en qué momento dicen que está la Iglesia?"
+  type: cross_doc
+  answer_points: ["El Rapto: vivimos en la Edad de Laodicea, la última", "El Quinto Sello: con el Quinto Sello abierto la Iglesia ya se ha ido"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "estamos viviendo en la Edad de Laodicea", grade: 2}
+    - {doc_id: DOC-000003, quote: "este Quinto Sello siendo abierto, la Iglesia ya se ha ido", grade: 2}
+- id: x03
+  question: "¿Qué ejemplos de personas llevadas o resucitadas mencionan El Futuro Hogar Del Novio Celestial y El Rapto?"
+  type: cross_doc
+  answer_points: ["El Futuro Hogar: Enoc fue trasladado, un solo hombre", "El Rapto: los santos del Antiguo Testamento vinieron a la tierra y entraron con Él"]
+  evidence:
+    - {doc_id: DOC-000004, quote: "Enoc fue trasladado, un solo hombre", grade: 2}
+    - {doc_id: DOC-000001, quote: "los santos del Antiguo Testamento vinieron a la tierra nuevamente", grade: 2}
+- id: x04
+  question: "¿Qué dicen El Rapto y El Futuro Hogar Del Novio Celestial sobre la venida de Cristo?"
+  type: cross_doc
+  answer_points: ["El Rapto: la aclamación y la voz en Su Venida", "El Futuro Hogar: Cristo se fue y está preparando un Lugar"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "de igual manera en Su Venida", grade: 2}
+    - {doc_id: DOC-000004, quote: "Cristo se ha ido y está preparando un Lugar", grade: 2}
+- id: x05
+  question: "¿Qué dicen El Rapto y El Quinto Sello sobre la Palabra de Dios?"
+  type: cross_doc
+  answer_points: ["El Rapto: Dios asignó Su Palabra para cada edad", "El Quinto Sello: el Libro es importante porque es la Palabra de Dios"]
+  evidence:
+    - {doc_id: DOC-000001, quote: "Dios asignó Su Palabra para cada edad", grade: 2}
+    - {doc_id: DOC-000003, quote: "el Libro era tan importante, que, pues es la Palabra de Dios", grade: 2}
