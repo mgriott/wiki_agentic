@@ -60,3 +60,17 @@ def test_memory_check_applies_only_to_a_server_on_this_machine(
     assert "no cabe en memoria" in local
     assert "no cabe en memoria" not in remote
     assert "servidor remoto" in remote
+
+
+def test_vectors_check_warns_with_the_fix_when_chunks_have_no_vectors() -> None:
+    from wiki_agentica.adapters.outbound.embeddings.diagnostics import check_vectors
+
+    assert check_vectors(lambda: 0).status is CheckStatus.OK
+    warned = check_vectors(lambda: 12)
+    assert warned.status is CheckStatus.WARN
+    assert "12" in warned.detail and "wiki reindex" in warned.detail
+    assert check_vectors(_boom_count).status is CheckStatus.WARN
+
+
+def _boom_count() -> int:
+    raise RuntimeError("sin base")

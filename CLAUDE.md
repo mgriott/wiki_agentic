@@ -115,7 +115,13 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
   ADR-032 ampliado: alcance con 1 documento nombrado («en futuro hogar»), nombres cortos, títulos repetidos
   limpios solo al mostrar/nombrar (el índice conserva el original), guarda contra primeras líneas que son
   oraciones. A/B respuestas (servidor, gemma4:26b): híbrido 15/19 vs BM25 12/19 en parafrasis-v1, 4/6 vs 2/6 en
-  temas-v1. Fichas de los 4 docs hechas. 508 pytest OK, ruff/mypy/lint-imports limpios. Sin commitear.
+  temas-v1. Fichas de los 4 docs hechas. 508 pytest OK, ruff/mypy/lint-imports limpios.
+  ✅ 2026-12-08/09 revisión del índice (ADR-035/036): BD vectorial NO hace falta (fuerza bruta 8 ms; reabrir con
+  >50 000 vectores o >150 ms; primero `sqlite-vec`). Medidos y RECHAZADOS (código apagado por defecto): rerank sobre
+  ventana enfocada `WIKI_RERANK_WINDOW_CHARS` (H1), embedder nomic vía Ollama (`WIKI_EMBED_PROVIDER=ollama`) y contexto
+  «título > sección» en los vectores `WIKI_EMBED_CONTEXT` (H2: temas-v1 R@8 .556→.417). Hechos: H3 (timeout de Docling
+  no se reenvía) y H4 (`wiki doctor` avisa vectores faltantes). Pendiente solo si se quiere mejorar temas-v1: variante
+  de H1 o `bge-m3` (pedir permiso antes de descargar al servidor); medir con preguntas del usuario (propias-v1).
 - LLM: el .env apunta a un SERVIDOR DE MODELOS REMOTO por Tailscale (`WIKI_LLM_BASE_URL`, hoy gemma4:26b).
   REGLA DEL USUARIO (2026-12-02): NUNCA usar el Ollama de este equipo (hay un `ollama serve` local: no tocarlo);
   `wiki doctor` ya no mide la memoria local cuando el servidor es remoto. Fichas: `WIKI_SUMMARY_MODEL=gemma4:26b`
@@ -123,7 +129,7 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
 - Frontend: cd frontend && npm ci && npm run build | npm run dev (proxy a :8000) | npm test.
 - Aceptación real hecha: Rapture.pdf → PUBLISHED (hash conservado, 45 págs, 73 fragmentos, fidelidad 0.999/1.0,
   páginas citadas verificadas contra pdftotext).
-- Decisiones: docs/adr/ADR-013..033 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
+- Decisiones: docs/adr/ADR-013..036 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
 - Pruebas reales contra Docling: `LIVE_RAPTURE_PDF=... uv run pytest -m docling_live`.
 - 2026-10-31: spike BM25+trigram/LIKE descartado (sin mejora). .env: WIKI_AGENT_PREFETCH_READ=2 y
   WIKI_RERANK_CANDIDATES=20 → evidencia entregada base-v1 86,5 %, temas-v1 83,3 % (eval/runs/20261031T0838*).

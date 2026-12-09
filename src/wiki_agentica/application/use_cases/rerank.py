@@ -18,22 +18,45 @@ from wiki_agentica.application.ports.search import (
     SearchQuery,
 )
 from wiki_agentica.domain.models import Chunk, SearchHit, Section
+from wiki_agentica.domain.query import TermExpander, query_terms
+from wiki_agentica.domain.windows import focus_window
 
 
-def passage_text(hit: SearchHit, chunk: Chunk | None) -> str:
-    """Lo que ve el cross-encoder: título, ruta de encabezados y el texto íntegro del fragmento."""
+def passage_text(
+    hit: SearchHit,
+    chunk: Chunk | None,
+    terms: Sequence[str] = (),
+    window_chars: int = 0,
+) -> str:
+    """Lo que ve el cross-encoder: título, ruta de encabezados y el texto del fragmento.
+
+    Con ``window_chars > 0`` el cuerpo es la ventana del fragmento que más se parece a la consulta
+    (``focus_window``), no su inicio: el modelo trunca a ~256 tokens y la mayoría de los fragmentos
+    es más larga. El fragmento que se cita y se entrega al LLM no cambia."""
     heading = " > ".join(hit.heading_path)
     body = chunk.content if chunk is not None else hit.snippet
+    if window_chars > 0:
+        body = focus_window(body, terms, window_chars)
     return "\n".join(part for part in (hit.title, heading, body) if part)
 
 
 class RerankingSearchIndex:
     """Implementa ``SearchIndex``: delega en ``inner`` y reordena los resultados de ``search``."""
 
-    def __init__(self, inner: SearchIndex, reranker: Reranker, candidates: int = 20) -> None:
+    def __init__(
+        self,
+        inner: SearchIndex,
+        reranker: Reranker,
+        candidates: int = 20,
+        *,
+        window_chars: int = 0,
+        expand: TermExpander | None = None,
+    ) -> None:
         self.inner = inner
         self.reranker = reranker
         self.candidates = candidates
+        self.window_chars = window_chars  # 0 = fragmento entero (se trunca en el modelo)
+        self.expand = expand
 
     def search(self, query: SearchQuery) -> list[SearchHit]:
         """Reordena los ``candidates`` primeros de BM25; si se piden más, el resto sigue en
@@ -53,7 +76,10 @@ class RerankingSearchIndex:
                     c.chunk_id: c
                     for c in self.inner.get_chunks(query.workspace_id, [h.chunk_id for h in pool])
                 }
-                passages = [passage_text(h, chunks.get(h.chunk_id)) for h in pool]
+                terms = query_terms(query.text, self.expand) if self.window_chars > 0 else ()
+                passages = [
+                    passage_text(h, chunks.get(h.chunk_id), terms, self.window_chars) for h in pool
+                ]
                 scores = self.reranker.score(query.text, passages)
                 if len(scores) != len(pool):
                     raise ValueError(f"{len(scores)} puntajes para {len(pool)} candidatos")

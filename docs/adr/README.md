@@ -36,3 +36,5 @@
 | [ADR-032](ADR-032-cobertura-por-documento-nombrado.md) | Cobertura por documento nombrado: preguntas que comparan garantizan evidencia de cada documento | aceptada |
 | [ADR-033](ADR-033-clasificacion-en-el-chat.md) | Clasificación en el chat: confidential/restricted no llegan a un LLM en la nube | aceptada |
 | [ADR-034](ADR-034-decisiones-de-cierre-fase2.md) | Cierre de decisiones: reformulación de consultas descartada, chat v2 aplazado, fichas por el servidor | aceptada |
+| [ADR-035](ADR-035-rerank-enfocado-y-bd-vectorial.md) | Rerank enfocado y nomic rechazados; BD vectorial no hace falta (umbral 50 000 vectores / 150 ms) | aceptada |
+| [ADR-036](ADR-036-contexto-en-vectores-rechazado.md) | Contexto «título > sección» en los vectores: medido y rechazado (temas-v1 R@8 .556→.417); apagado | aceptada |

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from wiki_agentica.domain.query import sanitize_fts_query
+from wiki_agentica.domain.query import query_terms, sanitize_fts_query, truncation_stem
 
 
 @pytest.mark.parametrize(
@@ -42,3 +42,13 @@ def test_expansion_adds_prefix_alternative_but_not_to_phrases() -> None:
         sanitize_fts_query('anuncie "quinto sello" sello dios', "and", stem)
         == '"quinto sello" AND ("anuncie" OR "anunci"*) AND ("sello" OR "sell"*) AND "dios"'
     )
+
+
+def test_query_terms_drop_stopwords_accents_and_repeats() -> None:
+    assert query_terms("¿Qué es la Trompeta? La trompeta") == ["trompeta"]
+
+
+def test_query_terms_use_the_expander_stem_when_long_enough() -> None:
+    assert query_terms("vigilias nocturnas", truncation_stem) == ["vigil", "noctur"]
+    assert query_terms("sol", truncation_stem) == ["sol"]
+    assert query_terms('el "águila real"') == ["aguila", "real"]

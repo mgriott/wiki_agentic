@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -451,3 +452,44 @@ def test_changing_the_window_size_invalidates_old_vectors(tmp_path: Path) -> Non
     assert idx.missing_vectors(VEC_WS) == 0
     other = Fts5SearchIndex(db, embedder=FakeEmbedder(), window_chars=600)
     assert other.missing_vectors(VEC_WS) == 1  # hay que correr wiki reindex
+
+
+# ---------------------------------------------------------------- contexto en vectores (ADR-036)
+
+
+class _RecordingEmbedder(FakeEmbedder):
+    def __init__(self) -> None:
+        super().__init__()
+        self.passages: list[str] = []
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        self.passages.extend(texts)
+        return super().embed_passages(texts)
+
+
+def test_embed_context_prefixes_the_vectorized_text_but_not_the_snippet(tmp_path: Path) -> None:
+    embedder = _RecordingEmbedder()
+    idx = Fts5SearchIndex(
+        Database(tmp_path / "ctx.sqlite", MIGRATIONS), embedder=embedder, embed_context=True
+    )
+    idx.publish(
+        _doc("DOC-000001", "Informe anual", n=1),
+        [_chunk("DOC-000001", 0, "El margen operativo fue alto.", heading=("Resultados",))],
+    )
+    assert embedder.passages == ["Informe anual > Resultados\nEl margen operativo fue alto."]
+    (vector,) = embedder.embed_queries(["margen operativo"])
+    (hit,) = idx.search_vectors(SearchQuery(VEC_WS, "margen operativo", top_k=3), vector)
+    assert hit.snippet == "El margen operativo fue alto."  # lo citado no lleva contexto
+
+
+def test_embed_context_is_off_by_default_and_changes_the_vector_label(tmp_path: Path) -> None:
+    embedder = _RecordingEmbedder()
+    db = Database(tmp_path / "ctx2.sqlite", MIGRATIONS)
+    plain = Fts5SearchIndex(db, embedder=embedder)
+    plain.publish(
+        _doc("DOC-000001", "Informe", n=1), [_chunk("DOC-000001", 0, "Texto del margen.")]
+    )
+    assert embedder.passages == ["Texto del margen."]
+    with_ctx = Fts5SearchIndex(db, embedder=embedder, embed_context=True)
+    assert with_ctx.vector_model == plain.vector_model + "|ctx"
+    assert with_ctx.missing_vectors(VEC_WS) == 1  # hay que correr wiki reindex

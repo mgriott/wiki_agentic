@@ -17,7 +17,8 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from wiki_agentica.adapters.inbound.http.context import HttpContext
 from wiki_agentica.adapters.outbound.docling_serve.client import DoclingServeConverter
 from wiki_agentica.adapters.outbound.docling_serve.diagnostics import check_docling
-from wiki_agentica.adapters.outbound.embeddings.diagnostics import check_embedder
+from wiki_agentica.adapters.outbound.embeddings.diagnostics import check_embedder, check_vectors
+from wiki_agentica.adapters.outbound.embeddings.ollama_embedder import OllamaEmbedder
 from wiki_agentica.adapters.outbound.embeddings.onnx_embedder import OnnxEmbedder
 from wiki_agentica.adapters.outbound.events.bus import InProcessEventBus
 from wiki_agentica.adapters.outbound.extractors.diagnostics import check_poppler
@@ -179,6 +180,7 @@ class Container:
             expander,
             embedder=self.embedder(),
             window_chars=self.settings.embed_window_chars,
+            embed_context=self.settings.embed_context,
         )
 
     def embedder(self) -> Embedder | None:
@@ -186,7 +188,20 @@ class Container:
         if s.search_mode != "hybrid":
             return None
         if self._embedder is None:  # un solo modelo cargado por proceso
-            self._embedder = OnnxEmbedder(s.embed_model, s.embed_onnx_file)
+            if s.embed_provider == "ollama":
+                base_url = s.embed_base_url or s.llm_base_url
+                if not base_url:  # sin respaldo local: la dirección del servidor es obligatoria
+                    raise ValueError(
+                        "WIKI_EMBED_PROVIDER=ollama requiere WIKI_EMBED_BASE_URL "
+                        "o WIKI_LLM_BASE_URL"
+                    )
+                self._embedder = OllamaEmbedder(
+                    base_url,
+                    s.embed_ollama_model,
+                    dim=s.embed_ollama_dim,
+                )
+            else:
+                self._embedder = OnnxEmbedder(s.embed_model, s.embed_onnx_file)
         return self._embedder
 
     def reranker(self) -> Reranker | None:
@@ -217,7 +232,13 @@ class Container:
         reranker = self.reranker()
         if reranker is None:
             return query_index
-        return RerankingSearchIndex(query_index, reranker, s.rerank_candidates)
+        return RerankingSearchIndex(
+            query_index,
+            reranker,
+            s.rerank_candidates,
+            window_chars=s.rerank_window_chars,
+            expand=build_expander(s.query_expansion),
+        )
 
     def retrieval_config(self) -> dict[str, Any]:
         s = self.settings
@@ -232,9 +253,13 @@ class Container:
         }
         if s.search_mode == "hybrid":
             config |= {
-                "embed_model": s.embed_model,
+                "embed_provider": s.embed_provider,
+                "embed_model": (
+                    s.embed_ollama_model if s.embed_provider == "ollama" else s.embed_model
+                ),
                 "embed_onnx_file": s.embed_onnx_file,
                 "embed_window_chars": s.embed_window_chars,
+                "embed_context": s.embed_context,
                 "hybrid_candidates": s.hybrid_candidates,
                 "hybrid_weights": list(s.hybrid_weights),
                 "rrf_k": s.rrf_k,
@@ -245,6 +270,7 @@ class Container:
                 "rerank_onnx_file": s.rerank_onnx_file,
                 "rerank_candidates": s.rerank_candidates,
                 "rerank_max_length": s.rerank_max_length,
+                "rerank_window_chars": s.rerank_window_chars,
             }
         return config
 
@@ -416,6 +442,11 @@ class Container:
             ),
             *([partial(check_reranker, reranker)] if (reranker := self.reranker()) else []),
             *([partial(check_embedder, embedder)] if (embedder := self.embedder()) else []),
+            *(
+                [partial(check_vectors, lambda: self.index().missing_vectors(s.default_workspace))]
+                if self.embedder() is not None
+                else []
+            ),
         ]
 
     def run_health(self) -> list[CheckResult]:

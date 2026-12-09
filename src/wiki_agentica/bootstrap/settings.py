@@ -81,10 +81,18 @@ class Settings(BaseSettings):
     query_expansion: Literal["none", "truncate", "snowball"] = "snowball"
     # Búsqueda semántica + BM25 fusionadas con RRF (F2-E8, ADR-031; extra `rerank`)
     search_mode: Literal["bm25", "hybrid"] = "bm25"
+    # onnx = local en CPU (por defecto) | ollama = el servidor de modelos (p. ej. nomic-embed-text);
+    # con ollama, embed_base_url vacío usa la dirección del LLM. Cambiar de modelo: `wiki reindex`.
+    embed_provider: Literal["onnx", "ollama"] = "onnx"
+    embed_base_url: str = ""
+    embed_ollama_model: str = "nomic-embed-text"
+    embed_ollama_dim: int = Field(default=768, ge=1)
     embed_model: str = "Xenova/multilingual-e5-small"
     embed_onnx_file: str = "onnx/model_quantized.onnx"
     # Ventanas que se vectorizan por fragmento (0 = fragmento entero); 600 medido en ADR-031
     embed_window_chars: int = Field(default=600, ge=0)
+    # Antepone «título > sección» a cada ventana al vectorizar (ADR-036). Cambiarlo: `wiki reindex`.
+    embed_context: bool = False
     hybrid_candidates: int = Field(default=20, ge=2, le=100)
     rrf_k: int = Field(default=60, ge=1)
     # Pesos de la fusión: (semántica, BM25)
@@ -96,6 +104,9 @@ class Settings(BaseSettings):
     # 10 candidatos y 256 tokens: mejor equilibrio calidad/latencia medido en ADR-028
     rerank_candidates: int = Field(default=10, ge=2, le=50)
     rerank_max_length: int = Field(default=256, ge=64, le=512)
+    # Qué parte del fragmento ve el cross-encoder: full = el inicio (se trunca) | focus = la
+    # ventana que más se parece a la pregunta (H1). 0 = full.
+    rerank_window_chars: int = Field(default=0, ge=0)
 
     # --- LLM (ADR-009)
     llm_provider: LlmProvider = "none"

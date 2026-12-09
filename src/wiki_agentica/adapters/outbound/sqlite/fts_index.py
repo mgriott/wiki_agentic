@@ -25,7 +25,7 @@ from wiki_agentica.domain.models import Chunk, Locator, SearchHit, Section
 from wiki_agentica.domain.query import TermExpander, sanitize_fts_query
 from wiki_agentica.domain.states import Classification, LocatorKind, SourceFormat, Verification
 from wiki_agentica.domain.text import IMAGE_PLACEHOLDER
-from wiki_agentica.domain.windows import split_windows
+from wiki_agentica.domain.windows import split_windows, window_context, with_context
 
 MIGRATIONS: tuple[str, ...] = (
     """
@@ -153,18 +153,20 @@ class Fts5SearchIndex:
         expand: TermExpander | None = None,
         embedder: Embedder | None = None,
         window_chars: int = 0,
+        embed_context: bool = False,
     ) -> None:
         self.db = db
         self.weights = weights
         self.expand = expand  # expansión de consulta por raíz (F2-E7); None = términos exactos
         self.embedder = embedder  # búsqueda semántica (ADR-031); None = sin vectores
         self.window_chars = window_chars  # 0 = un vector por fragmento entero
+        self.embed_context = embed_context  # antepone «título > sección» a cada ventana (ADR-036)
 
     # -------------------------------------------------------------- escritura
 
     def publish(self, document: IndexedDocument, chunks: Sequence[Chunk]) -> None:
         ws, doc_id = document.workspace_id, document.doc_id
-        vectors = self._embed_chunks(chunks)  # fuera de la transacción: es lento
+        vectors = self._embed_chunks(chunks, document.title)  # fuera de la transacción: es lento
         with self.db.transaction() as conn:
             self._delete(conn, ws, doc_id)
             for chunk in chunks:
@@ -250,15 +252,17 @@ class Fts5SearchIndex:
 
     @property
     def vector_model(self) -> str:
-        """Etiqueta de los vectores: modelo y tamaño de ventana. Si cambia, los vectores viejos
-        dejan de contar y ``wiki reindex`` los recalcula."""
+        """Etiqueta de los vectores: modelo, tamaño de ventana y si llevan contexto. Si cambia, los
+        vectores viejos dejan de contar y ``wiki reindex`` los recalcula."""
         name = self.embedder.name if self.embedder is not None else ""
-        return f"{name}|w{self.window_chars}"
+        return f"{name}|w{self.window_chars}" + ("|ctx" if self.embed_context else "")
 
     def _windows(self, content: str) -> list[str]:
         return split_windows(content.replace(IMAGE_PLACEHOLDER, " "), self.window_chars)
 
-    def _embed_chunks(self, chunks: Sequence[Chunk]) -> list[tuple[tuple[str, int], list[float]]]:
+    def _embed_chunks(
+        self, chunks: Sequence[Chunk], title: str = ""
+    ) -> list[tuple[tuple[str, int], list[float]]]:
         """Un vector por ventana, ``((chunk_id, ventana), vector)``. ``[]`` si no hay embedder o
         falla: se publica igual y ``wiki reindex`` completa los vectores (la búsqueda léxica no
         depende de ellos)."""
@@ -267,9 +271,10 @@ class Fts5SearchIndex:
         keys: list[tuple[str, int]] = []
         texts: list[str] = []
         for chunk in chunks:
+            context = window_context(title, chunk.heading_path) if self.embed_context else ""
             for number, window in enumerate(self._windows(chunk.content)):
                 keys.append((chunk.chunk_id, number))
-                texts.append(window)
+                texts.append(with_context(window, context))
         if not texts:
             return []
         try:

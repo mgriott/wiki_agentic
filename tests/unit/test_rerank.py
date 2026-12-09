@@ -111,3 +111,25 @@ def test_only_the_first_candidates_are_reranked_rest_keeps_bm25_order() -> None:
     assert len(reranker.calls[0][1]) == 2  # solo 2 pasajes puntuados
     assert sorted(h.chunk_id for h in hits[:2]) == sorted(bm25[:2])
     assert [h.chunk_id for h in hits[2:]] == bm25[2:]
+
+
+def test_passage_text_shows_the_window_that_answers_the_question() -> None:
+    from wiki_agentica.application.use_cases.rerank import passage_text
+    from wiki_agentica.domain.models import SearchHit
+
+    filler = " ".join(f"Frase de relleno número {n} sin interés." for n in range(30))
+    content = f"{filler} La trompeta llama a la fiesta de las bodas. {filler}"
+    chunk = Chunk(
+        "DOC-000001", 1, 0, "s0001", ("Sermón",), content, 0, len(content),
+        Locator(LocatorKind.SECTION), "a" * 64,
+    )  # fmt: skip
+    hit = SearchHit(
+        "DOC-000001@v1#c0000", "DOC-000001", "El Rapto", ("Sermón",), "…", 1.0,
+        Locator(LocatorKind.SECTION), Verification.VERIFIED,
+    )  # fmt: skip
+    full = passage_text(hit, chunk)
+    assert full.endswith(content)
+    focused = passage_text(hit, chunk, ["trompet", "fiesta"], 400)
+    assert focused.startswith("El Rapto\nSermón\n")
+    assert "La trompeta llama a la fiesta" in focused
+    assert len(focused) < len(full) / 2

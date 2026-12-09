@@ -53,6 +53,21 @@ def _term(term: str, expand: TermExpander | None) -> str:
     return f"({_quote(term)} OR {_quote(stem)}*)"
 
 
+def query_terms(raw: str, expand: TermExpander | None = None) -> list[str]:
+    """Raíces de búsqueda (sin tildes ni mayúsculas) de los términos útiles de la consulta.
+
+    Mismos criterios que ``sanitize_fts_query``: sin *stopwords*, sin repetidos y, con ``expand``,
+    cada término se reduce a su raíz (si es lo bastante larga). Sirve para decidir qué parte de un
+    texto largo responde a la pregunta."""
+    tokens = [t.lower() for t in _TOKEN_RE.findall(_PHRASE_RE.sub(r" \1 ", raw))]
+    useful = [t for t in tokens if fold(t) not in STOPWORDS]
+    terms: list[str] = []
+    for term in dict.fromkeys(useful or tokens):
+        stem = expand(term) if expand else None
+        terms.append(fold(stem if stem and len(stem) >= MIN_STEM else term))
+    return list(dict.fromkeys(terms))
+
+
 def sanitize_fts_query(
     raw: str, mode: Literal["or", "and"] = "or", expand: TermExpander | None = None
 ) -> str | None:

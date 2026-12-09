@@ -119,9 +119,12 @@ class DoclingServeConverter:
             if state in _TERMINAL:
                 break
             if time.monotonic() > deadline:
+                # No es transitorio: reenviar el archivo lo pondría otra vez al final de la cola
+                # (la tarea anterior sigue en el servidor) y triplicaría el trabajo de Docling.
                 raise ConversionError(
-                    f"Docling no terminó en {self.timeout_s:.0f} s (task {task_id}, {state})",
-                    transient=True,
+                    f"Docling no terminó en {self.timeout_s:.0f} s (task {task_id}, {state}); "
+                    "súbase WIKI_DOCLING_TIMEOUT_S o revise la carga del servidor",
+                    transient=False,
                 )
             await asyncio.sleep(self.poll_interval_s if not body.get("task_position") else 0.5)
         if state == "failure" and body.get("failure"):

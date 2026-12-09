@@ -117,13 +117,15 @@ async def test_failures_are_classified(
     assert fragment in str(info.value)
 
 
-async def test_poll_timeout_is_transient(pdf: Path) -> None:
+async def test_poll_timeout_is_not_retried_and_says_which_setting_to_raise(pdf: Path) -> None:
+    """Una conversión lenta no se reenvía (la tarea anterior sigue en el servidor): se informa."""
     state = FakeDoclingState(default=ScriptedConversion(MD, polls_before_done=10**6))
     converter = _converter(state)
     converter.timeout_s = 0.05
     with pytest.raises(ConversionError) as info:
         await converter.convert(pdf, source_format=SourceFormat.PDF, options=ConversionOptions())
-    assert info.value.transient
+    assert not info.value.transient
+    assert "WIKI_DOCLING_TIMEOUT_S" in str(info.value)
 
 
 @respx.mock

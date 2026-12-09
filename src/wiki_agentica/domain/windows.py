@@ -8,9 +8,33 @@ unidad que se cita; solo cambia lo que se compara con la pregunta.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+
+from wiki_agentica.domain.markdown import clean_title
+from wiki_agentica.domain.text import fold
 
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?…:;])\s+")
 _MIN_TAIL_CHARS = 100  # una cola más corta se une a la ventana anterior en vez de ir sola
+
+
+_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def focus_window(text: str, terms: Sequence[str], max_chars: int) -> str:
+    """La ventana de ``text`` que más se parece a la consulta, para el cross-encoder.
+
+    ``terms`` son raíces ya sin tildes (``query_terms``). Una ventana puntúa por cuántos términos
+    distintos tiene (por prefijo de palabra); a igual puntaje gana la primera. Un texto que cabe
+    entero, o sin términos, se devuelve como está (con ``max_chars <= 0`` nunca se recorta)."""
+    windows = split_windows(text, max_chars)
+    if len(windows) <= 1 or not terms:
+        return text if len(windows) <= 1 else windows[0]
+
+    def score(window: str) -> int:
+        words = [fold(w) for w in _WORD_RE.findall(window)]
+        return sum(any(w.startswith(term) for w in words) for term in terms)
+
+    return max(windows, key=lambda w: (score(w), -windows.index(w)))
 
 
 def split_windows(text: str, max_chars: int, overlap_sentences: int = 1) -> list[str]:
@@ -36,3 +60,28 @@ def split_windows(text: str, max_chars: int, overlap_sentences: int = 1) -> list
         else:
             windows.append(" ".join(current))
     return windows
+
+
+_CONTEXT_MAX_CHARS = 200  # el contexto orienta; no debe pesar más que la ventana (~600 car.)
+
+
+def window_context(title: str, heading_path: Sequence[str]) -> str:
+    """«Título > Sección» que se antepone a una ventana antes de vectorizarla (ADR-036).
+
+    BM25 ya tiene título y encabezados como columnas; el vector solo veía el texto de la ventana y
+    no sabía de qué documento ni sección era. Los encabezados que repiten el título (PDF con el
+    título en varias líneas) se omiten. Solo afecta al vector: el fragmento citado no cambia."""
+    head = clean_title(title)
+    parts = [head] if head else []
+    seen = {fold(head)}
+    for heading in heading_path:
+        cleaned = clean_title(heading)
+        if cleaned and fold(cleaned) not in seen:
+            seen.add(fold(cleaned))
+            parts.append(cleaned)
+    return " > ".join(parts)[:_CONTEXT_MAX_CHARS]
+
+
+def with_context(window: str, context: str) -> str:
+    """La ventana precedida de su contexto (sin cambios si no hay contexto)."""
+    return f"{context}\n{window}" if context else window
