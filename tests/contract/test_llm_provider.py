@@ -60,3 +60,40 @@ def test_max_tokens_caps_responses_only_when_set() -> None:
     capped = InitChatModelProvider("ollama", "qwen3:4b", max_tokens=1024)
     assert capped._kwargs()["max_tokens"] == 1024
     assert "max_tokens" not in InitChatModelProvider("ollama", "qwen3:4b")._kwargs()
+
+
+# --- Anthropic (Claude), ADR-037. Sin red: solo se arma la petición, nunca se envía.
+
+FAKE_KEY = "sk-ant-test-0123456789"
+
+
+def test_anthropic_requires_key_and_never_echoes_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(LlmConfigurationError, match="ANTHROPIC_API_KEY"):
+        InitChatModelProvider("anthropic", "claude-sonnet-5-5").get_model()
+
+
+def test_anthropic_request_has_no_temperature_and_no_upfront_thinking() -> None:
+    from langchain_core.messages import HumanMessage
+
+    provider = InitChatModelProvider(
+        "anthropic", "claude-sonnet-5-5", api_key=FAKE_KEY, max_tokens=512
+    )
+    assert "temperature" not in provider._kwargs()  # Sonnet 5.x responde 400 si se envía
+    model = provider.get_model()
+    assert model is not None
+    assert type(model).__name__ == "ChatAnthropic"
+    payload = model._get_request_payload([HumanMessage("hola")])  # type: ignore[attr-defined]
+    assert payload["model"] == "claude-sonnet-5-5"
+    assert payload["max_tokens"] == 512
+    assert payload["thinking"] == {"type": "between_tools"}
+    assert "temperature" not in payload
+
+
+def test_anthropic_key_can_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+    assert InitChatModelProvider("anthropic", "claude-sonnet-5-5").get_model() is not None
+
+
+def test_other_providers_still_send_temperature() -> None:
+    assert InitChatModelProvider("ollama", "qwen3:8b")._kwargs()["temperature"] == 0.0

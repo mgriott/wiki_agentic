@@ -50,3 +50,52 @@ def test_groq_key_is_read_from_env_file(tmp_path: Path, monkeypatch: pytest.Monk
     assert s.llm_provider == "groq"
     assert s.llm_api_key is not None
     assert s.llm_api_key.get_secret_value() == "gsk_from_file"
+
+
+# --- Claude / Anthropic (ADR-037)
+
+
+def test_empty_variables_count_as_absent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in ("WIKI_LLM_PROVIDER", "WIKI_CLAUDE_MODEL", "ANTHROPIC_API_KEY", "WIKI_LLM_MODEL"):
+        monkeypatch.setenv(name, "")
+    (tmp_path / ".env").write_text("WIKI_ENVIRONMENT=\n")
+    monkeypatch.chdir(tmp_path)
+    s = Settings()
+    assert s.llm_provider == "none"
+    assert s.environment == "development"
+    assert s.anthropic_api_key is None
+    assert s.llm_model_effective == ""
+
+
+def test_claude_model_defaults_and_is_separate_from_the_local_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WIKI_LLM_MODEL", "gemma4:26b")
+    assert Settings(llm_provider="ollama").llm_model_effective == "gemma4:26b"
+    claude = Settings(llm_provider="anthropic")
+    assert claude.llm_model_effective == "claude-sonnet-5-5"  # no hereda el modelo local
+    assert Settings(llm_provider="anthropic", claude_model=" ").llm_model_effective == (
+        "claude-sonnet-5-5"
+    )
+    custom = Settings(llm_provider="anthropic", claude_model="claude-haiku-5-5")
+    assert custom.llm_model_effective == "claude-haiku-5-5"
+
+
+def test_anthropic_key_is_read_from_env_file_without_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("WIKI_LLM_PROVIDER=anthropic\nANTHROPIC_API_KEY=sk-ant-file\n")
+    s = Settings()
+    key = s.llm_api_key_effective
+    assert key is not None and key.get_secret_value() == "sk-ant-file"
+    assert "sk-ant-file" not in repr(s)  # SecretStr: no se imprime
+
+
+def test_claude_is_rejected_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WIKI_ENVIRONMENT", "production")
+    monkeypatch.setenv("WIKI_LLM_PROVIDER", "anthropic")
+    with pytest.raises(ValidationError, match="production"):
+        Settings()
+    monkeypatch.setenv("WIKI_LLM_PROVIDER", "ollama")
+    assert Settings().llm_provider == "ollama"

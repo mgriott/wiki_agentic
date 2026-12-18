@@ -8,7 +8,7 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
 · SQLite (registro, FTS5/BM25, checkpoints) · Docling Serve vía HTTP · pytest.
 
 ## Comandos
-- uv sync --all-groups --extra llm-openai --extra rerank   (sin los --extra se desinstalan)
+- uv sync --all-groups --extra llm-openai --extra llm-anthropic --extra rerank   (sin los --extra se desinstalan)
 - uv run pytest
 - uv run ruff check . && uv run ruff format --check .
 - uv run mypy src
@@ -126,10 +126,16 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
   REGLA DEL USUARIO (2026-12-02): NUNCA usar el Ollama de este equipo (hay un `ollama serve` local: no tocarlo);
   `wiki doctor` ya no mide la memoria local cuando el servidor es remoto. Fichas: `WIKI_SUMMARY_MODEL=gemma4:26b`
   (~25 s por pasaje). Groq (openai/gpt-oss-120b) sigue disponible. Pendiente: E6.5 spike create_agent (opcional).
+  ✅ ADR-037 (2026-12-18) Claude como proveedor alternativo: `WIKI_LLM_PROVIDER=anthropic|ollama`,
+  `WIKI_CLAUDE_MODEL` (vacío = claude-sonnet-5-5), `ANTHROPIC_API_KEY` solo en el .env real/entorno. Sin
+  `temperature`; `thinking=between_tools`. No se admite con WIKI_ENVIRONMENT=production. Variables vacías = ausentes.
+  Interruptor: `scripts/cambiar-modelo.sh estado|claude|ollama`; desarrollo: `scripts/dev.sh claude|ollama`
+  (clave en ~/.config/wiki-agentica/claude.env, chmod 600). PENDIENTE: cargar la clave y probar en real
+  (`wiki doctor`, `wiki ask`); fichas siguen siendo solo del modelo local.
 - Frontend: cd frontend && npm ci && npm run build | npm run dev (proxy a :8000) | npm test.
 - Aceptación real hecha: Rapture.pdf → PUBLISHED (hash conservado, 45 págs, 73 fragmentos, fidelidad 0.999/1.0,
   páginas citadas verificadas contra pdftotext).
-- Decisiones: docs/adr/ADR-013..036 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
+- Decisiones: docs/adr/ADR-013..037 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
 - Pruebas reales contra Docling: `LIVE_RAPTURE_PDF=... uv run pytest -m docling_live`.
 - 2026-10-31: spike BM25+trigram/LIKE descartado (sin mejora). .env: WIKI_AGENT_PREFETCH_READ=2 y
   WIKI_RERANK_CANDIDATES=20 → evidencia entregada base-v1 86,5 %, temas-v1 83,3 % (eval/runs/20261031T0838*).

@@ -11,11 +11,11 @@ import importlib.util
 import os
 import re
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
-from wiki_agentica.adapters.outbound.llm.provider import GROQ_URL, OLLAMA_URL
+from wiki_agentica.adapters.outbound.llm.provider import ANTHROPIC_URL, GROQ_URL, OLLAMA_URL
 from wiki_agentica.application.diagnostics import CheckResult, CheckStatus
 
 _PACKAGES = {
@@ -57,11 +57,29 @@ def check_llm(
         elif provider in ("groq", "openai"):
             url = base_url or (GROQ_URL if provider == "groq" else "https://api.openai.com/v1")
             status, detail = _probe_openai_compatible(url, model, key or "", timeout_s)
+        elif provider == "anthropic":
+            status, detail = _probe_anthropic(ANTHROPIC_URL, model, key or "", timeout_s)
         else:
             return CheckResult(name, CheckStatus.OK, f"{label} (configurado; sin sondeo)")
     except httpx.HTTPError as exc:
         return CheckResult(name, CheckStatus.ERROR, f"{label}: el proveedor no responde ({exc})")
     return CheckResult(name, status, f"{label} · {detail}")
+
+
+def _probe_anthropic(
+    base_url: str, model: str, key: str, timeout_s: float
+) -> tuple[CheckStatus, str]:
+    """``GET /v1/models/{model}``: metadatos gratuitos, no consume tokens. La clave solo viaja
+    en el encabezado ``x-api-key``; nunca se incluye en el detalle."""
+    headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    with httpx.Client(base_url=base_url, headers=headers, timeout=timeout_s) as client:
+        response = client.get(f"/v1/models/{quote(model, safe='')}")
+    if response.status_code in (401, 403):
+        return CheckStatus.ERROR, "clave rechazada por el proveedor"
+    if response.status_code == 404:
+        return CheckStatus.ERROR, f"el proveedor no ofrece el modelo {model!r}"
+    response.raise_for_status()
+    return CheckStatus.OK, "responde y el modelo está disponible"
 
 
 def _probe_openai_compatible(

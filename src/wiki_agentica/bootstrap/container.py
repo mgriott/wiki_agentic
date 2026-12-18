@@ -128,11 +128,11 @@ class Container:
         s = self.settings
         provider = InitChatModelProvider(
             s.llm_provider,
-            s.llm_model,
+            s.llm_model_effective,
             base_url=s.llm_base_url,
             reasoning_effort=s.llm_reasoning_effort,
             timeout_s=s.llm_timeout_s,
-            api_key=s.llm_api_key.get_secret_value() if s.llm_api_key else None,
+            api_key=llm_key.get_secret_value() if (llm_key := s.llm_api_key_effective) else None,
             max_retries=s.llm_max_retries,
             max_tokens=s.llm_max_tokens or None,
         )
@@ -150,7 +150,9 @@ class Container:
     def summary_model(self) -> BaseChatModel | None:
         """Modelo que genera los resúmenes (ADR-030), o ``None`` si no está configurado."""
         s = self.settings
-        if not s.summary_model or s.llm_provider == "none":
+        # Las fichas solo las genera un modelo local (ADR-030); WIKI_SUMMARY_MODEL nombra un
+        # modelo del servidor propio, no uno de Claude (ADR-037).
+        if not s.summary_model or s.llm_provider in ("none", "anthropic"):
             return None
         provider = InitChatModelProvider(
             s.llm_provider,
@@ -158,7 +160,7 @@ class Container:
             base_url=s.llm_base_url,
             reasoning_effort=s.llm_reasoning_effort,
             timeout_s=s.summary_timeout_s,
-            api_key=s.llm_api_key.get_secret_value() if s.llm_api_key else None,
+            api_key=llm_key.get_secret_value() if (llm_key := s.llm_api_key_effective) else None,
             max_retries=1,
             max_tokens=s.summary_max_tokens,
         )
@@ -371,7 +373,9 @@ class Container:
     def telemetry_store(self) -> SqliteTelemetryStore:
         s = self.settings
         secrets = [
-            v.get_secret_value() for v in (s.llm_api_key, s.docling_api_key) if v is not None
+            v.get_secret_value()
+            for v in (s.llm_api_key, s.anthropic_api_key, s.docling_api_key)
+            if v is not None
         ]
         return SqliteTelemetryStore(
             s.telemetry_db,
@@ -398,7 +402,7 @@ class Container:
         s = self.settings
         return {
             "provider": s.llm_provider,
-            "model": (s.llm_model or None) if s.llm_provider != "none" else None,
+            "model": (s.llm_model_effective or None) if s.llm_provider != "none" else None,
             "base_url": s.llm_base_url,
             "context_window": s.llm_num_ctx,
             "max_steps": s.agent_max_steps,
@@ -435,8 +439,8 @@ class Container:
             partial(
                 check_llm,
                 s.llm_provider,
-                s.llm_model,
-                s.llm_api_key.get_secret_value() if s.llm_api_key else None,
+                s.llm_model_effective,
+                llm_key.get_secret_value() if (llm_key := s.llm_api_key_effective) else None,
                 s.llm_base_url,
                 s.llm_num_ctx,
             ),

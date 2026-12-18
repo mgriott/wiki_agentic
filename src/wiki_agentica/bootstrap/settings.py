@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from wiki_agentica.domain.states import (
@@ -15,6 +15,7 @@ from wiki_agentica.domain.states import (
     SourceFormat,
 )
 
+DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
 LlmProvider = Literal["none", "groq", "ollama", "anthropic", "openai", "azure_openai"]
 
 DEFAULT_SUPPORTED_FORMATS: tuple[SourceFormat, ...] = (
@@ -36,8 +37,17 @@ DEFAULT_SUPPORTED_FORMATS: tuple[SourceFormat, ...] = (
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="WIKI_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_prefix="WIKI_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # Docker Compose y los scripts pasan variables vacías cuando no están definidas:
+        # una variable vacía cuenta como ausente (ADR-037).
+        env_ignore_empty=True,
     )
+
+    # --- ambiente: en "production" no se admite el proveedor Anthropic (ADR-037)
+    environment: Literal["development", "production"] = "development"
 
     # --- datos y servidor
     data_dir: Path = Path("data")
@@ -117,6 +127,12 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("WIKI_LLM_API_KEY", "GROQ_API_KEY")
     )
+    # Anthropic (Claude), ADR-037: modelo propio (WIKI_LLM_MODEL sigue siendo el del servidor local;
+    # vacío = claude-sonnet-5-5) y clave estándar ANTHROPIC_API_KEY (sin prefijo, solo del entorno).
+    claude_model: str = ""
+    anthropic_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("ANTHROPIC_API_KEY")
+    )
     llm_timeout_s: float = Field(default=600.0, gt=0)
     agent_max_steps: int = Field(default=6, ge=1)
     # Presupuesto de contexto (Groq gratuito: 8 000 tokens/minuto por petición)
@@ -152,6 +168,27 @@ class Settings(BaseSettings):
     trace_content: Literal["off", "local"] = "off"  # "local": guarda el texto (7 días)
     trace_event_retention_days: int = Field(default=30, ge=1)
     chat_retention_days: int = Field(default=30, ge=0)  # hilos del chat sin actividad; 0 = nunca
+
+    @model_validator(mode="after")
+    def _claude_not_in_production(self) -> Settings:
+        if self.llm_provider == "anthropic" and self.environment == "production":
+            raise ValueError(
+                "WIKI_LLM_PROVIDER=anthropic no se admite con WIKI_ENVIRONMENT=production: "
+                "los documentos saldrían hacia un proveedor externo (ADR-037)"
+            )
+        return self
+
+    @property
+    def llm_model_effective(self) -> str:
+        """Modelo del chat: con Anthropic, ``WIKI_CLAUDE_MODEL`` o el predeterminado."""
+        if self.llm_provider == "anthropic":
+            return self.claude_model.strip() or DEFAULT_CLAUDE_MODEL
+        return self.llm_model
+
+    @property
+    def llm_api_key_effective(self) -> SecretStr | None:
+        """Clave del proveedor activo (Anthropic usa ``ANTHROPIC_API_KEY``)."""
+        return self.anthropic_api_key if self.llm_provider == "anthropic" else self.llm_api_key
 
     @field_validator("supported_formats", "native_formats", mode="before")
     @classmethod

@@ -155,3 +155,44 @@ def test_ollama_warns_when_thinking_cannot_be_disabled(monkeypatch: pytest.Monke
     respx.get(f"{OLLAMA}/api/ps").respond(json={"models": []})
     result = check_llm("ollama", "qwen3:4b", base_url=OLLAMA, num_ctx=8192)
     assert result.status is CheckStatus.WARN and "razona siempre" in result.detail
+
+
+ANTHROPIC_MODEL = "https://api.anthropic.com/v1/models/claude-sonnet-5-5"
+
+
+@respx.mock
+def test_anthropic_probe_ok_sends_key_header_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    route = respx.get(ANTHROPIC_MODEL).respond(json={"id": "claude-sonnet-5-5"})
+    result = check_llm("anthropic", "claude-sonnet-5-5", "sk-ant-test-123")
+    assert result.status is CheckStatus.OK
+    assert route.calls[0].request.headers["x-api-key"] == "sk-ant-test-123"
+    assert "sk-ant" not in result.detail
+
+
+@respx.mock
+def test_anthropic_probe_unknown_model_and_bad_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    route = respx.get(ANTHROPIC_MODEL).respond(status_code=404)
+    missing = check_llm("anthropic", "claude-sonnet-5-5", "sk-ant-test-123")
+    assert missing.status is CheckStatus.ERROR and "modelo" in missing.detail
+    route.respond(status_code=401)
+    rejected = check_llm("anthropic", "claude-sonnet-5-5", "sk-ant-test-123")
+    assert rejected.status is CheckStatus.ERROR and "clave" in rejected.detail
+
+
+@respx.mock
+def test_anthropic_probe_ignores_the_ollama_base_url() -> None:
+    route = respx.get(ANTHROPIC_MODEL).respond(json={})
+    result = check_llm("anthropic", "claude-sonnet-5-5", "k", base_url="http://ollama.test/v1")
+    assert result.status is CheckStatus.OK and route.called
+
+
+@respx.mock
+def test_anthropic_unreachable_is_an_error() -> None:
+    respx.get(ANTHROPIC_MODEL).mock(side_effect=httpx.ConnectError("refused"))
+    assert check_llm("anthropic", "claude-sonnet-5-5", "k").status is CheckStatus.ERROR
+
+
+def test_anthropic_without_key_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    result = check_llm("anthropic", "claude-sonnet-5-5")
+    assert result.status is CheckStatus.ERROR and "ANTHROPIC_API_KEY" in result.detail
