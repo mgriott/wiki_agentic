@@ -9,6 +9,7 @@ from wiki_agentica.application.ports.conversion import (
 from wiki_agentica.application.ports.events import EventPublisher
 from wiki_agentica.application.ports.format_detection import DetectedFormat, FormatDetector
 from wiki_agentica.application.ports.llm import ChatModelProvider
+from wiki_agentica.application.ports.projects import ProjectStore
 from wiki_agentica.application.ports.reference import (
     ReferenceExtractor,
     ReferenceText,
@@ -51,6 +52,7 @@ __all__ = [
     "IndexedDocument",
     "JobRepository",
     "MetadataStore",
+    "ProjectStore",
     "ReferenceExtractor",
     "ReferenceText",
     "ReferenceUnit",

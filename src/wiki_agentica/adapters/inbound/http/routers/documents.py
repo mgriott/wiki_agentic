@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 
 from wiki_agentica.adapters.inbound.http.context import HttpContext, get_ctx
 from wiki_agentica.adapters.inbound.http.schemas import DocumentOut, SearchHitOut, SectionOut
-from wiki_agentica.application.services import NotFoundError
+from wiki_agentica.domain.errors import NotFoundError
 from wiki_agentica.domain.markdown import clean_title
 
 router = APIRouter(tags=["documentos"])

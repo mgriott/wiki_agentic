@@ -23,6 +23,7 @@ from wiki_agentica.application.ports import (
 )
 from wiki_agentica.application.ports.search import IndexedDocument
 from wiki_agentica.application.ports.telemetry import TraceReader
+from wiki_agentica.application.projects import ProjectService
 from wiki_agentica.application.use_cases.answer_evaluation import (
     AnswerEvalReport,
     AnswerJudge,
@@ -53,7 +54,7 @@ from wiki_agentica.application.use_cases.summaries import (
     summarize_document,
 )
 from wiki_agentica.application.use_cases.vault import VaultReport, refresh_vault
-from wiki_agentica.domain.errors import DomainError
+from wiki_agentica.domain.errors import DomainError, NotFoundError
 from wiki_agentica.domain.models import Document, IngestionJob, JobEvent, SearchHit, Section
 from wiki_agentica.domain.states import (
     DEFAULT_CLASSIFICATION,
@@ -69,10 +70,6 @@ class FileTooLargeError(DomainError):
 
 
 class UnsupportedFormatError(DomainError):
-    pass
-
-
-class NotFoundError(DomainError):
     pass
 
 
@@ -114,6 +111,7 @@ class WikiApp:
     summary_config: SummaryConfig | None = None
     # Clasificaciones que no se envían al LLM (proveedor en la nube, ADR-033)
     withheld: frozenset[Classification] = frozenset()
+    projects: ProjectService | None = None  # proyectos, políticas y notas (ADR-038)
 
     def _is_withheld(self, workspace_id: str, doc_id: str) -> bool:
         meta = self.deps.metadata.read(workspace_id, doc_id) or {}

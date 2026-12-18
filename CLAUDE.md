@@ -132,10 +132,17 @@ Python 3.12 · uv · FastAPI · LangGraph (2 grafos: ingesta y chat) · LangChai
   Interruptor: `scripts/cambiar-modelo.sh estado|claude|ollama`; desarrollo: `scripts/dev.sh claude|ollama`
   (clave en ~/.config/wiki-agentica/claude.env, chmod 600). PENDIENTE: cargar la clave y probar en real
   (`wiki doctor`, `wiki ask`); fichas siguen siendo solo del modelo local.
+  ✅ Proyectos (2026-12-18, ADR-038/039/040): pestañas «Proyectos» y «Políticas». Proyecto = nombre + tema + contexto +
+  documentos ELEGIDOS (el chat solo ve esos: `QueryService.allowed`). Hilos guardados (`thread_turns`, con citas) en
+  data/db/projects.sqlite (SQLite, no Postgres); los hilos de proyectos no se podan. Memoria = notas del proyecto
+  (orientan, no se citan); mem0 evaluado y DESCARTADO (ADR-039). Políticas: reglas fijas (`FIXED_RULES`) + globales +
+  del proyecto; guardarraíl `strict_citations` (por defecto ENCENDIDO): sin citas válidas tras la reparación →
+  «EVIDENCIA INSUFICIENTE» + fragmentos. API: /workspaces/{ws}/projects…, /policies, /settings/guardrails.
+  El chat sin proyecto (CLI/MCP/eval/pestaña Chat) no cambia. PENDIENTE: probarlo con el LLM real y con el usuario.
 - Frontend: cd frontend && npm ci && npm run build | npm run dev (proxy a :8000) | npm test.
 - Aceptación real hecha: Rapture.pdf → PUBLISHED (hash conservado, 45 págs, 73 fragmentos, fidelidad 0.999/1.0,
   páginas citadas verificadas contra pdftotext).
-- Decisiones: docs/adr/ADR-013..037 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
+- Decisiones: docs/adr/ADR-013..040 (Q1: Groq; Q3: React+Vite+TS; procedencia por marcadores de página).
 - Pruebas reales contra Docling: `LIVE_RAPTURE_PDF=... uv run pytest -m docling_live`.
 - 2026-10-31: spike BM25+trigram/LIKE descartado (sin mejora). .env: WIKI_AGENT_PREFETCH_READ=2 y
   WIKI_RERANK_CANDIDATES=20 → evidencia entregada base-v1 86,5 %, temas-v1 83,3 % (eval/runs/20261031T0838*).

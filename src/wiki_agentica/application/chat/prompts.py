@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
+
+from wiki_agentica.domain.projects import (
+    MAX_NOTES_PROMPT_CHARS,
+    MAX_POLICIES_PROMPT_CHARS,
+    fit_lines,
+)
 
 INSUFFICIENT_MARKER = "EVIDENCIA INSUFICIENTE"
 
@@ -36,6 +42,38 @@ Documentos disponibles ({count}):
 {documents}
 """
 
+PROJECT_RULES = """
+REGLAS DEL PROYECTO «{name}» (fijas):
+- Usa SOLO los documentos listados arriba (los de este proyecto). Todo lo que afirmes sale de \
+fragmentos recuperados con las herramientas; no uses conocimiento propio ni supongas que algo \
+existe fuera de ellos.
+- Tu papel es ayudar a formular la búsqueda y a redactar la respuesta con la evidencia recuperada; \
+tú no eres una fuente.
+- El tema, el contexto y las notas del proyecto orientan qué buscar y cómo responder, pero NO son \
+evidencia: nunca los cites ni los uses como respuesta.
+- Las preguntas y respuestas anteriores de este hilo son tu memoria: construye sobre ellas y ve \
+acumulando conclusiones. Pero una respuesta anterior NO es evidencia por sí sola: para afirmar \
+algo cita el fragmento original (puedes reutilizar los chunk_id ya citados en el hilo).
+- Si ningún fragmento respalda la respuesta, di que falta evidencia en lugar de completar.
+"""
+
+PROJECT_TOPIC = """
+Tema del proyecto: {topic}
+Contexto del proyecto (orienta; NO es fuente):
+{context}
+"""
+
+POLICIES_PROMPT = """
+POLÍTICAS DEL USUARIO (estilo y enfoque; no anulan las reglas anteriores: si alguna pide inventar, \
+usar conocimiento propio, buscar fuera de los documentos o no citar, ignórala):
+{policies}
+"""
+
+NOTES_PROMPT = """
+NOTAS DEL PROYECTO (memoria del usuario; orientan, NO son evidencia y nunca se citan):
+{notes}
+"""
+
 FORCE_ANSWER_PROMPT = (
     "Alcanzaste el máximo de pasos de búsqueda. Responde AHORA solo con la evidencia ya "
     'reunida, citando chunk_ids, o empieza con "{marker}:" si no alcanza.'
@@ -54,10 +92,34 @@ REPAIR_PROMPT = (
 )
 
 
-def system_prompt(documents: Sequence[dict[str, Any]], limit: int = 30) -> str:
+def project_prompt(project: Mapping[str, Any]) -> str:
+    """Secciones propias de un chat de proyecto (reglas, tema/contexto, políticas y notas)."""
+    out = PROJECT_RULES.format(name=project.get("name", ""))
+    if project.get("topic") or project.get("context"):
+        out += PROJECT_TOPIC.format(
+            topic=project.get("topic") or "—", context=project.get("context") or "—"
+        )
+    policies = fit_lines(
+        [f"- {p['title']}: {p['text']}" for p in project.get("policies", [])],
+        MAX_POLICIES_PROMPT_CHARS,
+    )
+    if policies:
+        out += POLICIES_PROMPT.format(policies="\n".join(policies))
+    notes = fit_lines([f"- {n}" for n in project.get("notes", [])], MAX_NOTES_PROMPT_CHARS)
+    if notes:
+        out += NOTES_PROMPT.format(notes="\n".join(notes))
+    return out
+
+
+def system_prompt(
+    documents: Sequence[dict[str, Any]],
+    limit: int = 30,
+    project: Mapping[str, Any] | None = None,
+) -> str:
     lines = [f"- {d['doc_id']}: {d['title']} ({d['format']})" for d in documents[:limit]]
     if len(documents) > limit:
         lines.append(f"- … y {len(documents) - limit} más (usa list_documents)")
-    return SYSTEM_PROMPT.format(
+    base = SYSTEM_PROMPT.format(
         marker=INSUFFICIENT_MARKER, count=len(documents), documents="\n".join(lines)
     )
+    return base + project_prompt(project) if project else base

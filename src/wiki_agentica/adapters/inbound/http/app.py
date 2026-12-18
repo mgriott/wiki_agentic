@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from wiki_agentica import __version__
 from wiki_agentica.adapters.inbound.http.context import HttpContext
-from wiki_agentica.adapters.inbound.http.routers import chat, documents, ingestion
+from wiki_agentica.adapters.inbound.http.routers import chat, documents, ingestion, projects
 from wiki_agentica.application import telemetry
 from wiki_agentica.application.diagnostics import CheckResult, overall_status
 
@@ -87,6 +87,7 @@ def create_http_app(
     app.include_router(ingestion.router, prefix="/api/v1")
     app.include_router(documents.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
+    app.include_router(projects.router, prefix="/api/v1")
 
     @app.get("/health")
     def health(request: Request) -> dict[str, Any]:

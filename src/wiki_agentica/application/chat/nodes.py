@@ -6,7 +6,7 @@ import contextlib
 import json
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -15,6 +15,7 @@ from langchain_core.messages import (
     AnyMessage,
     BaseMessage,
     HumanMessage,
+    RemoveMessage,
     SystemMessage,
     ToolCall,
     ToolMessage,
@@ -35,6 +36,8 @@ from wiki_agentica.application.chat.prompts import (
 from wiki_agentica.application.chat.query import QueryService
 from wiki_agentica.application.chat.state import ChatState
 from wiki_agentica.application.chat.tools import TOOL_SCHEMAS, make_dispatcher, to_tool_content
+from wiki_agentica.application.projects import ProjectService
+from wiki_agentica.domain.errors import NotFoundError
 from wiki_agentica.domain.identifiers import find_chunk_ids
 
 INTERNAL = {"internal": True}  # mensajes de control (reparación) que la UI no muestra
@@ -52,6 +55,9 @@ class ChatDeps:
     model: BaseChatModel | None
     max_steps: int = 6
     history_messages: int = 30
+    # Memoria de un hilo de proyecto (ADR-041): caracteres de preguntas y respuestas anteriores
+    # que se reenvían al modelo (las más recientes primero). 0 = sin memoria.
+    memory_chars: int = 6000
     max_tool_chars: int = 6000  # por resultado de herramienta
     max_turn_chars: int = 14000  # mensajes del turno actual (≈ 4 000 tokens)
     model_retries: int = 2  # reintentos ante llamadas a herramienta mal formadas
@@ -60,6 +66,9 @@ class ChatDeps:
     prefetch: bool = False
     prefetch_search_k: int = 5
     prefetch_read: int = 2
+    # Proyectos (ADR-038): alcance de documentos, contexto, políticas y notas por turno. ``None`` =
+    # el chat no admite proyectos (CLI, MCP, evaluación).
+    projects: ProjectService | None = None
     # Configuración efectiva (proveedor, modelo, ventana, límites) que se registra en cada
     # ejecución con depuración activa; ``context_window`` en tokens si se conoce.
     run_info: Mapping[str, Any] = field(default_factory=dict)
@@ -117,11 +126,44 @@ class ChatNodes:
 
     # -------------------------------------------------------------- prepare
 
+    def _project_state(self, state: ChatState) -> dict[str, Any]:
+        """Alcance y orientación del proyecto del hilo, releídos en cada turno (así una edición
+        del proyecto, sus políticas o sus notas aplica de inmediato). Vacío si no es un proyecto."""
+        project_id = state.get("project_id")
+        if not project_id or self.d.projects is None:
+            return {}
+        try:
+            ctx = self.d.projects.context(project_id)
+        except NotFoundError:  # el proyecto se borró: no hay nada que consultar
+            return {"allowed_docs": [], "project_context": {}, "strict_citations": True}
+        project = ctx.project
+        return {
+            "allowed_docs": list(project.doc_ids),
+            "project_context": {
+                "name": project.name,
+                "topic": project.topic,
+                "context": project.context,
+                "policies": [{"title": p.title, "text": p.text} for p in ctx.policies],
+                "notes": [n.text for n in ctx.notes],
+            },
+            "strict_citations": ctx.strict_citations,
+        }
+
+    def _q(self, state: ChatState) -> QueryService:
+        """Consulta limitada a los documentos del proyecto (si el hilo es de un proyecto)."""
+        allowed = state.get("allowed_docs")
+        if allowed is None:
+            return self.d.query
+        return replace(self.d.query, allowed=frozenset(allowed))
+
     async def prepare(self, state: ChatState) -> dict[str, Any]:
-        documents = self.d.query.list_documents(state["workspace_id"])
+        project = self._project_state(state)
+        scoped: ChatState = {**state, **project}  # type: ignore[typeddict-item]
+        documents = self._q(scoped).list_documents(state["workspace_id"])
         if _debugging():
             _emit({"type": "debug_run_config", **self.d.run_info})
         return {
+            **project,
             "documents": documents,
             "tool_steps": 0,
             "repair_attempts": 0,
@@ -155,14 +197,17 @@ class ChatNodes:
     def _context(self, state: ChatState) -> list[BaseMessage]:
         messages: list[AnyMessage] = state["messages"]
         start = state.get("turn_start", 0)
-        history = trim_messages(
-            messages[:start],
-            max_tokens=self.d.history_messages,
-            token_counter=len,
-            strategy="last",
-            start_on="human",
-            include_system=False,
-        )
+        if state.get("project_context"):
+            history = self._thread_memory(messages[:start])
+        else:
+            history = trim_messages(
+                messages[:start],
+                max_tokens=self.d.history_messages,
+                token_counter=len,
+                strategy="last",
+                start_on="human",
+                include_system=False,
+            )
         original = messages[start:]
         turn = compact_turn(original, self.d.max_turn_chars)
         compacted = [o for o, t in zip(original, turn, strict=True) if o is not t]
@@ -178,7 +223,34 @@ class ChatNodes:
                 messages=len(compacted),
                 dropped_chunk_ids=ids,
             )
-        return [SystemMessage(system_prompt(state["documents"])), *history, *turn]
+        prompt = system_prompt(state["documents"], project=state.get("project_context") or None)
+        return [SystemMessage(prompt), *history, *turn]
+
+    def _thread_memory(self, prior: Sequence[BaseMessage]) -> list[BaseMessage]:
+        """Memoria del hilo (ADR-041): pregunta y respuesta final de cada turno anterior, sin las
+        llamadas a herramientas ni sus resultados. Las respuestas conservan sus citas; el modelo
+        construye sobre ellas, pero no son evidencia (para afirmar, se cita el fragmento)."""
+        pairs: list[dict[str, str]] = []  # {"q": pregunta, "a": respuesta final (si ya hay)}
+        for message in prior:
+            if isinstance(message, HumanMessage) and not message.additional_kwargs.get("internal"):
+                pairs.append({"q": _text(message)})
+            elif isinstance(message, AIMessage) and not message.tool_calls and pairs:
+                text = _text(message)
+                if text:  # la última respuesta del turno (la ya reparada) es la válida
+                    pairs[-1]["a"] = text
+        kept: list[tuple[str, str]] = []
+        used = 0
+        for pair in reversed(pairs):
+            if "a" not in pair:
+                continue
+            used += len(pair["q"]) + len(pair["a"])
+            if used > self.d.memory_chars:
+                break
+            kept.append((pair["q"], pair["a"]))
+        out: list[BaseMessage] = []
+        for question, answer in reversed(kept):
+            out += [HumanMessage(question), AIMessage(answer)]
+        return out
 
     async def _invoke(self, model: Any, context: list[BaseMessage]) -> BaseMessage:
         """Reintenta cuando el proveedor no pudo interpretar la salida del modelo
@@ -273,7 +345,7 @@ class ChatNodes:
         last = state["messages"][-1]
         assert isinstance(last, AIMessage)
         messages, evidence, trace = self._execute(
-            last.tool_calls, state["workspace_id"], list(state.get("trace", []))
+            last.tool_calls, state["workspace_id"], list(state.get("trace", [])), self._q(state)
         )
         return {
             "messages": messages,
@@ -291,6 +363,7 @@ class ChatNodes:
         el modelo puede seguir buscando y las citas se verifican igual."""
         question = _text(state["messages"][state.get("turn_start", -1)])
         ws = state["workspace_id"]
+        query = self._q(state)
         search = AIMessage(
             "",
             tool_calls=[
@@ -302,11 +375,11 @@ class ChatNodes:
             ],
             additional_kwargs=PREFETCH,
         )
-        found_messages, evidence, trace = self._execute(search.tool_calls, ws, [])
+        found_messages, evidence, trace = self._execute(search.tool_calls, ws, [], query)
         messages: list[AnyMessage] = [search, *found_messages]
         # Pregunta que NOMBRA documentos (ADR-032): una búsqueda acotada a cada uno, para que el
         # modelo vea resultados de todos y no responda con el que más pesa en el ranking.
-        named = self.d.query.named_documents(ws, question)
+        named = query.named_documents(ws, question)
         if named:
             per_doc = AIMessage(
                 "",
@@ -320,13 +393,15 @@ class ChatNodes:
                 ],
                 additional_kwargs=PREFETCH,
             )
-            per_doc_messages, per_doc_evidence, trace = self._execute(per_doc.tool_calls, ws, trace)
+            per_doc_messages, per_doc_evidence, trace = self._execute(
+                per_doc.tool_calls, ws, trace, query
+            )
             messages += [per_doc, *per_doc_messages]
             evidence |= per_doc_evidence
         # Resumen generado más pertinente (ADR-030): orienta en preguntas amplias y añade una
         # lectura, la del fragmento que más cita, para que la evidencia citable sea texto real.
         summaries: list[dict[str, Any]] = []
-        if self.d.query.summaries is not None:
+        if query.summaries is not None:
             overview = AIMessage(
                 "",
                 tool_calls=[
@@ -338,7 +413,9 @@ class ChatNodes:
                 ],
                 additional_kwargs=PREFETCH,
             )
-            summary_messages, _none, summary_trace = self._execute(overview.tool_calls, ws, trace)
+            summary_messages, _none, summary_trace = self._execute(
+                overview.tool_calls, ws, trace, query
+            )
             try:
                 found = json.loads(_text(summary_messages[0])) if summary_messages else []
             except ValueError:  # resultado de error en texto plano
@@ -369,7 +446,7 @@ class ChatNodes:
         ]
         if calls:
             read = AIMessage("", tool_calls=calls, additional_kwargs=PREFETCH)
-            read_messages, read_evidence, trace = self._execute(read.tool_calls, ws, trace)
+            read_messages, read_evidence, trace = self._execute(read.tool_calls, ws, trace, query)
             messages += [read, *read_messages]
             evidence |= read_evidence
         return {"messages": messages, "evidence": evidence, "trace": trace}
@@ -379,8 +456,9 @@ class ChatNodes:
         tool_calls: Sequence[ToolCall],
         workspace_id: str,
         trace: list[dict[str, Any]],
+        query: QueryService,
     ) -> tuple[list[ToolMessage], dict[str, dict[str, Any]], list[dict[str, Any]]]:
-        dispatcher = make_dispatcher(self.d.query, workspace_id)
+        dispatcher = make_dispatcher(query, workspace_id)
         messages: list[ToolMessage] = []
         evidence: dict[str, dict[str, Any]] = {}
         for call in tool_calls:
@@ -534,7 +612,7 @@ class ChatNodes:
         """Modo sin LLM (ADR-009): búsqueda directa y fragmentos con sus citas. También es el
         respaldo cuando el LLM configurado falla."""
         question = _text(state["messages"][state.get("turn_start", -1)])
-        hits = self.d.query.search_knowledge(state["workspace_id"], question, top_k=5)
+        hits = self._q(state).search_knowledge(state["workspace_id"], question, top_k=5)
         telemetry.stats()["retrieved"].update(h["chunk_id"] for h in hits)
         if not hits:
             answer = f"{INSUFFICIENT_MARKER}: no encontré fragmentos para esa consulta."
@@ -601,14 +679,46 @@ class ChatNodes:
             content={"answer": answer},
         )
 
+    @staticmethod
+    def _replace_answers(state: ChatState, answer: str) -> list[BaseMessage]:
+        """Deja en el historial solo la respuesta de reemplazo: las respuestas finales de este
+        turno (el intento original y el reparado) se retiran para no verlas ni imitarlas."""
+        turn = state["messages"][state.get("turn_start", 0) :]
+        finals = [m for m in turn if isinstance(m, AIMessage) and not m.tool_calls and m.id]
+        if not finals:
+            return []
+        *older, last = finals
+        assert last.id is not None
+        return [
+            *(RemoveMessage(id=m.id) for m in older if m.id),
+            AIMessage(answer, id=last.id),  # mismo id: reemplaza en su lugar
+        ]
+
     async def finalize(self, state: ChatState) -> dict[str, Any]:
         answer = self._answer(state)
         evidence = state.get("evidence", {})
         cited = find_chunk_ids(answer)
         unsupported = [c for c in cited if c not in evidence]
-        citations = [resolve_citation(evidence[c]) for c in cited if c in evidence]
         insufficient = INSUFFICIENT_MARKER.lower() in answer.lower()
         warnings = list(state.get("warnings", []))
+        replaced: list[BaseMessage] = []
+        if state.get("strict_citations") and (unsupported or (not cited and not insufficient)):
+            # Guardarraíl (ADR-040): sin citas válidas tras la reparación, no se entrega.
+            telemetry.emit(
+                "guardrail.block",
+                status="functional_error",
+                component="chat.guardrail",
+                rule="strict_citations",
+                unsupported=unsupported,
+                uncited=not cited,
+            )
+            answer = blocked_answer(evidence)
+            warnings.append(BLOCKED_WARNING)
+            cited = find_chunk_ids(answer)
+            unsupported = []
+            insufficient = True
+            replaced = self._replace_answers(state, answer)
+        citations = [resolve_citation(evidence[c]) for c in cited if c in evidence]
         if unsupported:
             warnings.append(f"citas sin respaldo en la evidencia: {', '.join(unsupported)}")
         if not citations and not insufficient:
@@ -620,12 +730,35 @@ class ChatNodes:
             )
         self._emit_answer(state, answer, cited, citations, unsupported, insufficient, warnings)
         return {
+            **({"messages": replaced} if replaced else {}),
             "answer": answer,
             "citations": citations,
             "unsupported_citations": unsupported,
             "evidence_insufficient": insufficient,
             "warnings": warnings,
         }
+
+
+BLOCKED_WARNING = (
+    "guardarraíl: la respuesta del modelo no tenía citas válidas y se reemplazó por los "
+    "fragmentos recuperados"
+)
+
+
+def blocked_answer(evidence: Mapping[str, Mapping[str, Any]], limit: int = 5) -> str:
+    """Respuesta de reemplazo: el marcador de evidencia insuficiente y los fragmentos hallados
+    (con su cita real): se lee la fuente en vez de una afirmación sin respaldo."""
+    lines = [
+        f"{INSUFFICIENT_MARKER}: no pude respaldar una respuesta con citas válidas de los "
+        "documentos."
+    ]
+    for item in list(evidence.values())[:limit]:
+        heading = " > ".join(item.get("heading_path") or []) or str(item.get("title", ""))
+        snippet = " ".join(str(item.get("snippet") or item.get("text") or "").split())[:300]
+        lines.append(f"- {item.get('title', '?')} — {heading} [{item['chunk_id']}]: {snippet}")
+    if len(lines) > 1:
+        lines.insert(1, "Estos son los fragmentos más cercanos que encontré:")
+    return "\n".join(lines)
 
 
 def _emit_answer_fields(

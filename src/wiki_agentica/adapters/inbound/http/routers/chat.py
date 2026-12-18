@@ -33,20 +33,31 @@ async def chat(ws: str, body: ChatIn, ctx: Ctx, request: Request) -> EventSource
         raise HTTPException(409, "La conversación pertenece a otro workspace")
 
     request_id = getattr(request.state, "request_id", None)
+    return EventSourceResponse(
+        sse_events(ctx, ws, thread_id, body.message, body.debug, None, request_id), ping=15
+    )
 
-    async def stream() -> AsyncIterator[dict[str, str]]:
-        yield {"event": "thread", "data": json.dumps({"thread_id": thread_id})}
-        try:
-            with telemetry.bind(request_id=request_id):  # el cuerpo SSE corre tras el middleware
-                async for event in ctx.wiki.chat.stream(ws, thread_id, body.message, body.debug):
-                    kind = str(event.get("type", "message"))
-                    payload = {k: v for k, v in event.items() if k != "type"}
-                    data = json.dumps(payload, ensure_ascii=False, default=str)
-                    yield {"event": kind, "data": data}
-        except Exception as exc:  # el cliente recibe el error como evento, no un corte mudo
-            yield {"event": "error", "data": json.dumps({"message": str(exc)}, ensure_ascii=False)}
 
-    return EventSourceResponse(stream(), ping=15)
+async def sse_events(
+    ctx: HttpContext,
+    ws: str,
+    thread_id: str,
+    message: str,
+    debug: bool,
+    project_id: str | None,
+    request_id: str | None,
+) -> AsyncIterator[dict[str, str]]:
+    """Flujo SSE de un turno de chat (con o sin proyecto): ``thread``, eventos y ``final``."""
+    yield {"event": "thread", "data": json.dumps({"thread_id": thread_id})}
+    try:
+        with telemetry.bind(request_id=request_id):  # el cuerpo SSE corre tras el middleware
+            async for event in ctx.wiki.chat.stream(ws, thread_id, message, debug, project_id):
+                kind = str(event.get("type", "message"))
+                payload = {k: v for k, v in event.items() if k != "type"}
+                data = json.dumps(payload, ensure_ascii=False, default=str)
+                yield {"event": kind, "data": data}
+    except Exception as exc:  # el cliente recibe el error como evento, no un corte mudo
+        yield {"event": "error", "data": json.dumps({"message": str(exc)}, ensure_ascii=False)}
 
 
 @router.get("/workspaces/{ws}/chat/{thread_id}")

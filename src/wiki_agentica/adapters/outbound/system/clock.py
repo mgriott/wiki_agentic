@@ -31,3 +31,6 @@ class UlidGenerator:
 
     def new_thread_id(self) -> str:
         return f"THR-{new_ulid()}"
+
+    def new_id(self, prefix: str) -> str:
+        return f"{prefix}-{new_ulid()}"

@@ -22,3 +22,7 @@ class IdGenerator(Protocol):
     def new_thread_id(self) -> str:
         """Identificador de conversación del chat."""
         ...
+
+    def new_id(self, prefix: str) -> str:
+        """``<PREFIJO>-<ULID>`` para entidades menores (proyectos, políticas, notas)."""
+        ...

@@ -19,3 +19,11 @@ class InvalidStateTransitionError(DomainError):
 
 class InvalidIdentifierError(DomainError):
     """Un identificador (doc_id, chunk_id, job_id…) no respeta su formato."""
+
+
+class ProjectValidationError(DomainError):
+    """Datos inválidos de un proyecto, política, nota o hilo."""
+
+
+class NotFoundError(DomainError):
+    """No existe la entidad pedida (documento, proyecto, hilo…)."""

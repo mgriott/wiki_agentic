@@ -137,3 +137,106 @@ class DocumentOut(BaseModel):
     verification: str | None = None
     published_at: datetime | None = None
     chunk_count: int | None = None
+
+
+# --------------------------------------------------------------------- proyectos (ADR-038)
+
+
+class ProjectIn(BaseModel):
+    name: str
+    topic: str = ""
+    context: str = ""
+    doc_ids: list[str]
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = None
+    topic: str | None = None
+    context: str | None = None
+    doc_ids: list[str] | None = None
+
+
+class ProjectOut(BaseModel):
+    id: str
+    workspace_id: str
+    name: str
+    topic: str
+    context: str
+    doc_ids: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ThreadOut(BaseModel):
+    thread_id: str
+    project_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ThreadPatch(BaseModel):
+    title: str
+
+
+class TurnOut(BaseModel):
+    seq: int
+    question: str
+    answer: str
+    citations: list[dict[str, Any]]
+    warnings: list[str]
+    evidence_insufficient: bool
+    created_at: datetime
+
+
+class ThreadDetailOut(BaseModel):
+    thread: ThreadOut
+    turns: list[TurnOut]
+
+
+class NoteIn(BaseModel):
+    text: str
+    source_thread: str | None = Field(default=None, max_length=64)
+
+
+class NoteOut(BaseModel):
+    id: str
+    project_id: str
+    text: str
+    source_thread: str | None
+    created_at: datetime
+
+
+class PolicyIn(BaseModel):
+    scope: Literal["global", "project"] = "global"
+    project_id: str | None = None
+    title: str
+    text: str
+    enabled: bool = True
+
+
+class PolicyPatch(BaseModel):
+    title: str | None = None
+    text: str | None = None
+    enabled: bool | None = None
+
+
+class PolicyOut(BaseModel):
+    id: str
+    scope: str
+    project_id: str | None
+    title: str
+    text: str
+    enabled: bool
+    created_at: datetime
+
+
+class FixedRuleOut(BaseModel):
+    id: str
+    title: str
+    description: str
+    enforcement: str
+
+
+class GuardrailsIO(BaseModel):
+    strict_citations: bool

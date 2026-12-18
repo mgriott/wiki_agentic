@@ -18,12 +18,8 @@ from wiki_agentica.adapters.inbound.http.schemas import (
     JobOut,
     ReviewIn,
 )
-from wiki_agentica.application.services import (
-    FileTooLargeError,
-    NotFoundError,
-    UnsupportedFormatError,
-)
-from wiki_agentica.domain.errors import DomainError
+from wiki_agentica.application.services import FileTooLargeError, UnsupportedFormatError
+from wiki_agentica.domain.errors import DomainError, NotFoundError
 from wiki_agentica.domain.states import ReviewDecision
 
 router = APIRouter(tags=["ingesta"])

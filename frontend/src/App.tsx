@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { ChatPanel } from "./components/ChatPanel";
 import { IngestPanel } from "./components/IngestPanel";
+import { PoliciesPanel } from "./components/PoliciesPanel";
+import { ProjectsPanel } from "./components/ProjectsPanel";
 import { SourceViewer, type ViewerTarget } from "./components/SourceViewer";
 
-type Tab = "ingest" | "chat";
+type Tab = "ingest" | "projects" | "policies" | "chat";
 
 export function App() {
   const [tab, setTab] = useState<Tab>("ingest");
@@ -25,6 +27,12 @@ export function App() {
           <button role="tab" aria-selected={tab === "ingest"} onClick={() => setTab("ingest")}>
             Ingesta
           </button>
+          <button role="tab" aria-selected={tab === "projects"} onClick={() => setTab("projects")}>
+            Proyectos
+          </button>
+          <button role="tab" aria-selected={tab === "policies"} onClick={() => setTab("policies")}>
+            Políticas
+          </button>
           <button role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
             Chat
           </button>
@@ -34,6 +42,12 @@ export function App() {
       <main className="content">
         <div hidden={tab !== "ingest"}>
           <IngestPanel onOpen={setViewer} />
+        </div>
+        <div hidden={tab !== "projects"}>
+          <ProjectsPanel onOpen={setViewer} />
+        </div>
+        <div hidden={tab !== "policies"}>
+          <PoliciesPanel />
         </div>
         <div hidden={tab !== "chat"}>
           <ChatPanel onOpen={setViewer} />

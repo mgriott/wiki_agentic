@@ -22,6 +22,11 @@ def merge_evidence(
 class ChatState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     workspace_id: str
+    # Chat de un proyecto (ADR-038/040): se recarga en cada turno desde ``prepare``.
+    project_id: str
+    allowed_docs: list[str] | None  # documentos del proyecto; None = sin restricción
+    project_context: dict[str, Any]  # nombre, tema, contexto, políticas y notas (orientan)
+    strict_citations: bool  # bloquear respuestas sin citas válidas (guardarraíl)
     evidence: Annotated[dict[str, dict[str, Any]], merge_evidence]
     documents: list[dict[str, Any]]
     tool_steps: int

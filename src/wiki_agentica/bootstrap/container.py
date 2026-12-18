@@ -38,6 +38,7 @@ from wiki_agentica.adapters.outbound.rerank.onnx_cross_encoder import OnnxCrossE
 from wiki_agentica.adapters.outbound.sqlite import fts_index, registry
 from wiki_agentica.adapters.outbound.sqlite.connection import Database
 from wiki_agentica.adapters.outbound.sqlite.diagnostics import check_sqlite_fts5
+from wiki_agentica.adapters.outbound.sqlite.projects import SqliteProjectStore
 from wiki_agentica.adapters.outbound.sqlite.relations import SqliteRelationStore
 from wiki_agentica.adapters.outbound.system.clock import SystemClock, UlidGenerator
 from wiki_agentica.adapters.outbound.telemetry.sqlite_store import SqliteTelemetryStore
@@ -64,6 +65,7 @@ from wiki_agentica.application.ports import (
     VectorSearch,
 )
 from wiki_agentica.application.ports.telemetry import NullTelemetry
+from wiki_agentica.application.projects import ProjectService
 from wiki_agentica.application.services import WikiApp
 from wiki_agentica.application.use_cases.hybrid import HybridSearchIndex
 from wiki_agentica.application.use_cases.rerank import RerankingSearchIndex
@@ -292,6 +294,13 @@ class Container:
         self.prepare_storage()
         reg = self.registry()
         index = self.index()
+        projects_store = SqliteProjectStore.open(str(self.settings.projects_db))
+        projects = ProjectService(
+            projects_store,
+            self.clock,
+            self.ids,
+            lambda workspace: {d.doc_id for d in index.list_documents(workspace)},
+        )
         root = self.settings.data_dir
         deps = IngestionDeps(
             jobs=registry.SqliteJobRepository(reg),
@@ -334,15 +343,18 @@ class Container:
                     run_info=self.chat_run_info(),
                     prefetch=self.settings.agent_prefetch,
                     prefetch_read=self.settings.agent_prefetch_read,
+                    projects=projects,
+                    memory_chars=self.settings.agent_memory_chars,
                 )
                 chat = ChatService(
                     build_chat_graph(chat_deps, saver),
                     JsonlTraceStore(
                         self.settings.traces_dir, self.clock, self.settings.trace_retention_days
                     ),
+                    projects,
                 )
                 with contextlib.suppress(Exception):  # la retención nunca impide arrancar
-                    await self.prune_chat_threads(saver, chat)
+                    await self.prune_chat_threads(saver, chat, projects.project_thread_ids())
                 yield WikiApp(
                     deps,
                     IngestionRunner(graph, deps),
@@ -358,6 +370,7 @@ class Container:
                     search_index=search_index,
                     summary_index=index,
                     withheld=self.withheld(),
+                    projects=projects,
                     summary_model=self.summary_model(),
                     summary_config=SummaryConfig(
                         self.settings.summary_model,
@@ -369,6 +382,7 @@ class Container:
             store.close()
             reg.db.close()
             index.db.close()
+            projects_store.db.close()
 
     def telemetry_store(self) -> SqliteTelemetryStore:
         s = self.settings
@@ -385,15 +399,18 @@ class Container:
             secrets=secrets,
         )
 
-    async def prune_chat_threads(self, saver: AsyncSqliteSaver, chat: ChatService) -> int:
-        """Retención de las conversaciones (ADR-019): hilos del chat, nunca los de ingesta."""
+    async def prune_chat_threads(
+        self, saver: AsyncSqliteSaver, chat: ChatService, keep: set[str] | None = None
+    ) -> int:
+        """Retención de las conversaciones (ADR-019): hilos del chat, nunca los de ingesta ni los
+        de un proyecto (``keep``, ADR-038)."""
         days = self.settings.chat_retention_days
         if not days:
             return 0
         async with saver.conn.execute(
             "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id NOT LIKE 'JOB-%'"
         ) as cursor:
-            threads = [row[0] async for row in cursor]
+            threads = [row[0] async for row in cursor if row[0] not in (keep or set())]
         cutoff = self.clock.now() - timedelta(days=days)
         return await chat.prune_threads(threads, cutoff)
 

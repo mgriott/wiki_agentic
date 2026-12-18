@@ -35,3 +35,6 @@ class SequentialIds:
 
     def new_thread_id(self) -> str:
         return f"THR-{self._next()}"
+
+    def new_id(self, prefix: str) -> str:
+        return f"{prefix}-{self._next()}"

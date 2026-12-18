@@ -135,6 +135,8 @@ class Settings(BaseSettings):
     )
     llm_timeout_s: float = Field(default=600.0, gt=0)
     agent_max_steps: int = Field(default=6, ge=1)
+    # Memoria de los hilos de proyecto (ADR-041): caracteres de turnos anteriores que se reenvían
+    agent_memory_chars: int = Field(default=6000, ge=0)
     # Presupuesto de contexto (Groq gratuito: 8 000 tokens/minuto por petición)
     agent_max_tool_chars: int = Field(default=6000, ge=500)
     agent_max_turn_chars: int = Field(default=14000, ge=2000)
@@ -209,6 +211,10 @@ class Settings(BaseSettings):
     @property
     def index_db(self) -> Path:
         return self.db_dir / "index.sqlite"
+
+    @property
+    def projects_db(self) -> Path:
+        return self.db_dir / "projects.sqlite"
 
     @property
     def telemetry_db(self) -> Path:

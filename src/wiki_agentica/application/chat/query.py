@@ -145,19 +145,23 @@ class QueryService:
     # Clasificaciones que el chat no puede ver (ADR-033): con un LLM en la nube, los documentos
     # confidential/restricted no aparecen en búsquedas, lecturas, fichas ni listados.
     withheld: frozenset[Classification] = frozenset()
+    # Documentos de un proyecto (ADR-038): si no es ``None``, el chat solo ve esos ``doc_id``;
+    # cualquier otro es invisible igual que uno retenido por clasificación.
+    allowed: frozenset[str] | None = None
     # nombres de documento ya calculados, por (workspace, doc, versión); solo es una caché
     _aliases: dict[tuple[str, str, int], frozenset[str]] = field(
         default_factory=dict, repr=False, compare=False
     )
 
     def _hidden(self, workspace_id: str) -> set[str]:
-        """Documentos que el chat no puede ver por su clasificación."""
-        if not self.withheld:
+        """Documentos que el chat no ve: por su clasificación o por no ser del proyecto."""
+        if not self.withheld and self.allowed is None:
             return set()
         return {
             d.doc_id
             for d in self.index.list_documents(workspace_id)
             if d.classification in self.withheld
+            or (self.allowed is not None and d.doc_id not in self.allowed)
         }
 
     def _scope(self, workspace_id: str, doc_ids: Sequence[str] | None) -> tuple[str, ...] | None:
@@ -174,6 +178,8 @@ class QueryService:
 
     def _denied(self, workspace_id: str, doc_id: str) -> dict[str, Any] | None:
         if doc_id in self._hidden(workspace_id):
+            if self.allowed is not None and doc_id not in self.allowed:
+                return {"error": f"{doc_id} no pertenece a los documentos de este proyecto"}
             return {"error": f"{doc_id} no está disponible en este chat por su clasificación"}
         return None
 

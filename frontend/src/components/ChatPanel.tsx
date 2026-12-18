@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
-import { describeLocator, isDebugEvent, streamChat, type ChatFinal, type DebugEvent } from "../api";
+import {
+  describeLocator, isDebugEvent, streamChat, type ChatFinal, type DebugEvent, type SavedTurn,
+} from "../api";
 import { Answer } from "./Answer";
 import { DebugPanel } from "./DebugPanel";
 import type { ViewerTarget } from "./SourceViewer";
 
-interface Turn {
+export interface Turn {
   question: string;
   status: string[];
   draft: string;
@@ -14,6 +16,17 @@ interface Turn {
 }
 
 const DEBUG_KEY = "wiki.chat.debug";
+
+/** Un turno guardado en un proyecto, listo para mostrarse con sus citas clicables. */
+export function fromSaved(threadId: string, t: SavedTurn): Turn {
+  return {
+    question: t.question, status: [], draft: "", error: null, debug: [],
+    final: {
+      thread_id: threadId, answer: t.answer, citations: t.citations, unsupported_citations: [],
+      evidence_insufficient: t.evidence_insufficient, warnings: t.warnings, trace: [],
+    },
+  };
+}
 
 function readDebugPreference(): boolean {
   try {
@@ -30,10 +43,23 @@ const NODE_LABEL: Record<string, string> = {
   force_answer: "Cerrando con la evidencia reunida", respond_empty: "Sin documentos",
 };
 
-export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+interface ChatPanelProps {
+  onOpen: (t: ViewerTarget) => void;
+  /** Chat de un proyecto: la búsqueda se limita a sus documentos y los turnos se guardan. */
+  projectId?: string | null;
+  threadId?: string | null;
+  initialTurns?: Turn[];
+  onThreadCreated?: (threadId: string) => void;
+  onTurnDone?: () => void;
+  onSaveNote?: (text: string, threadId: string | null) => void;
+}
+
+export function ChatPanel({
+  onOpen, projectId = null, threadId = null, initialTurns = [], onThreadCreated, onTurnDone, onSaveNote,
+}: ChatPanelProps) {
+  const [turns, setTurns] = useState<Turn[]>(initialTurns);
   const [question, setQuestion] = useState("");
-  const [thread, setThread] = useState<string | null>(null);
+  const [thread, setThread] = useState<string | null>(threadId);
   const [busy, setBusy] = useState(false);
   const [debug, setDebug] = useState(readDebugPreference);
   const abort = useRef<AbortController | null>(null);
@@ -49,13 +75,16 @@ export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
     setTurns((prev) => [...prev, { question: q, status: [], draft: "", final: null, error: null, debug: [] }]);
     abort.current = new AbortController();
     try {
-      for await (const ev of streamChat(q, thread, abort.current.signal, debug)) {
+      for await (const ev of streamChat(q, thread, abort.current.signal, debug, projectId)) {
         if (isDebugEvent(ev)) {
           update((t) => ({ ...t, debug: [...t.debug, ev] }));
           continue;
         }
         switch (ev.type) {
-          case "thread": setThread(ev.thread_id); break;
+          case "thread":
+            if (ev.thread_id !== thread) onThreadCreated?.(ev.thread_id);
+            setThread(ev.thread_id);
+            break;
           case "node": update((t) => ({ ...t, status: [...t.status, NODE_LABEL[ev.node] ?? ev.node] })); break;
           case "tool_call": update((t) => ({ ...t, status: [...t.status, `🔎 ${ev.name}(${JSON.stringify(ev.args)})`] })); break;
           case "token": update((t) => ({ ...t, draft: t.draft + ev.text })); break;
@@ -67,6 +96,7 @@ export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
       update((t) => ({ ...t, error: String(e) }));
     } finally {
       setBusy(false);
+      onTurnDone?.();
     }
   }
 
@@ -89,7 +119,11 @@ export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
     <section className="chat">
       <div className="chat-log">
         {turns.length === 0 && (
-          <p className="muted">Pregunta sobre los documentos publicados. Cada afirmación llega con su cita.</p>
+          <p className="muted">
+            {projectId
+              ? "Pregunta sobre los documentos de este proyecto. Cada afirmación llega con su cita."
+              : "Pregunta sobre los documentos publicados. Cada afirmación llega con su cita."}
+          </p>
         )}
         {turns.map((turn, i) => (
           <div key={i} className="turn">
@@ -100,6 +134,12 @@ export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
                   <Answer text={turn.final.answer} citations={turn.final.citations}
                           unsupported={turn.final.unsupported_citations} onOpen={onOpen} />
                   {turn.final.warnings.map((w) => <p key={w} className="warn">⚠️ {w}</p>)}
+                  {onSaveNote && !turn.final.evidence_insufficient && (
+                    <button className="link save-note"
+                            onClick={() => onSaveNote(turn.final?.answer ?? "", thread)}>
+                      Guardar como nota
+                    </button>
+                  )}
                   {turn.final.citations.length > 0 && (
                     <ol className="sources">
                       {turn.final.citations.map((c) => (
@@ -145,7 +185,7 @@ export function ChatPanel({ onOpen }: { onOpen: (t: ViewerTarget) => void }) {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
         />
         <button className="primary" disabled={busy || !question.trim()}>{busy ? "…" : "Preguntar"}</button>
-        <button type="button" onClick={reset} disabled={busy}>Nueva conversación</button>
+        {!projectId && <button type="button" onClick={reset} disabled={busy}>Nueva conversación</button>}
         <label className="debug-toggle" title="Muestra lo que entra y sale del LLM en cada paso">
           <input type="checkbox" checked={debug} onChange={(e) => toggleDebug(e.target.checked)} /> Depuración
         </label>
